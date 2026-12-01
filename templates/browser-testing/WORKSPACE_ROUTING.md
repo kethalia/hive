@@ -10,6 +10,10 @@ manual skills in discovery, run `~/.local/bin/hive-shared-skills --list-options 
 `--list-options claude`) from the task repository when the helper is installed. Search the names
 and descriptions against the work at hand. Claude also lists built-in commands.
 
+Before sending your own prose, use `pstack-unslop` when installed. Read the guide once per
+context and apply it to replies, progress updates, and documents you draft. Preserve technical
+terms, uncertainty, quotes, code, commands, and any wording or format the user requested.
+
 Review your own changes before finishing. After changing animation or motion, use
 `emil-review-animations` when installed. Give it the changed diff or files and a concrete review
 question. Act on relevant findings and verify the result without waiting for user approval.

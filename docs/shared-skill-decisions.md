@@ -10,13 +10,14 @@ The portable library exposes 40 pstack skills to Codex. Claude has all 59 publis
 | --- | --- | --- |
 | Automatic | `benchmark-checklist`, `blast-radius`, `tdd` | Check a measurement, downstream effects of a change, or a bug with a cheap regression test. |
 | Automatic | `technical-writing`, `typescript-best-practices`, `why` | Improve already-requested technical prose, apply TypeScript guidance, or trace a design decision through repository history. |
+| Automatic | `unslop` | Edit the agent’s own prose for filler, repetition and vague claims before sending it. |
 | Automatic principles | `attack-the-premise`, `explain-the-number`, `fix-root-causes`, `prove-it-works`, `test-behavior-not-implementation` | Establish what failed and whether the fix or measurement holds up. |
 | Automatic principles | `boundary-discipline`, `foundational-thinking`, `model-the-domain`, `type-system-discipline` | Check types, boundaries and data models while implementing the requested change. |
 | Automatic principles | `laziness-protocol`, `make-operations-idempotent`, `minimize-reader-load`, `separate-before-serializing-shared-state`, `sequence-verifiable-units` | Simplify the implementation, handle retries and concurrency, and verify incremental work. |
 | Ask first, principles | `build-the-lever`, `encode-lessons-in-structure`, `subtract-before-you-add` | Can create enduring tooling, new structural rules or a cleanup outside the requested change. |
 | Ask first, principles | `exhaust-the-design-space`, `experience-first`, `redesign-from-first-principles` | Can introduce competing prototypes, change feature scope or reopen an accepted design. |
 | Ask first, principles | `guard-the-context-window`, `never-block-on-the-human`, `migrate-callers-then-delete-legacy-apis`, `outcome-oriented-execution` | Can change delegation, approval boundaries, compatibility or the migration's tolerance for intermediate breakage. |
-| Ask first | `bro`, `in-your-own-words`, `reframe`, `sharpen`, `unslop`, `teach` | A distinct coaching, prompt-rewriting or editorial pass. Routine clear writing needs no prompt. |
+| Ask first | `bro`, `in-your-own-words`, `reframe`, `sharpen`, `teach` | A distinct coaching, prompt-rewriting or editorial pass. Routine clear writing needs no prompt. |
 | Ask first | `ketchup`, `ketchup-video`, `recall`, `show-me-your-work` | Introduces a catch-up artifact, history search, video or persistent decision log. |
 | Ask first | `architect`, `arena`, `figure-it-out`, `how`, `interrogate`, `no-comments`, `swarm` | Starts a larger workflow or recruits specialist agents. Ordinary design, explanations and self-review can proceed directly. |
 | Ask first | `automate-me`, `correct`, `reflect`, `create-formal-verification-skill`, `create-verification-skill`, `maintain-formal-verification-skill`, `maintain-verification-skill` | Can rewrite durable agent guidance, verification infrastructure or repo-wide policy. |

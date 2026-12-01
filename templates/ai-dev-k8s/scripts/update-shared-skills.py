@@ -39,7 +39,7 @@ AUTOMATIC = {
     'emil': {'review-animations', 'pick-ui-library'},
     'pstack': {
         'benchmark-checklist', 'blast-radius', 'tdd', 'technical-writing',
-        'typescript-best-practices', 'why',
+        'typescript-best-practices', 'unslop', 'why',
         *('principle-' + n for n in (
             'attack-the-premise', 'boundary-discipline', 'explain-the-number', 'fix-root-causes',
             'foundational-thinking', 'laziness-protocol', 'make-operations-idempotent',
