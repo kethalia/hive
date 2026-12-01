@@ -273,6 +273,13 @@ jobs:
           path: image-digests
           merge-multiple: true
 
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+          cache: pnpm
+      - run: pnpm --filter hive-web install --prod --frozen-lockfile --ignore-scripts
+
       # Profiles stay digest-pinned while CLI, infrastructure, game, electronics, and browser
       # pods advance independently to the image that owns their capabilities.
       - name: Open workspace image digest PR
@@ -340,6 +347,8 @@ jobs:
             "${browser_profiles[@]}"
           )
           git diff --exit-code -- "${profile_files[@]}" && exit 0
+          node scripts/build-template-artifacts.mjs --manifest
+          node scripts/build-template-hashes.mjs
 
           # Hive pushes these bundled profiles from its runtime image, so every
           # digest update must publish a new hive-web image containing them.
@@ -357,7 +366,8 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git switch -c "$branch"
-            git add "${profile_files[@]}" "$changeset_file"
+            git add "${profile_files[@]}" "$changeset_file" \
+              src/lib/templates/artifact-manifest.json src/lib/templates/cloudflare-template-hashes.json
             git commit -m "chore(template): update workspace image digests"
             git push origin "$branch"
           fi

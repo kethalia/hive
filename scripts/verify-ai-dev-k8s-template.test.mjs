@@ -607,6 +607,14 @@ function verifyBaseImageRollout() {
   assert.match(workflow, /build-args: WORKSPACE_VARIANT=\$\{\{ matrix\.variant \}\}/);
   assert.match(workflow, /smoke-test\.sh/);
   assert.match(workflow, /docker buildx imagetools inspect/);
+  assert.match(
+    workflow,
+    /git diff --exit-code -- "\$\{profile_files\[@\]\}" && exit 0\s+node scripts\/build-template-artifacts\.mjs --manifest\s+node scripts\/build-template-hashes\.mjs/,
+  );
+  assert.match(
+    workflow,
+    /git add "\$\{profile_files\[@\]\}" "\$changeset_file" \\\s+src\/lib\/templates\/artifact-manifest\.json src\/lib\/templates\/cloudflare-template-hashes\.json/,
+  );
   assert.match(workflow, /chore\(template\): update workspace image digests/);
   assert.match(workflow, /gh pr create/);
   assert.match(workflow, /gh pr list --head "\$branch" --state all/);
