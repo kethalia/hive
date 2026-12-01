@@ -2,34 +2,34 @@
   "schemaVersion": 1,
   "templates": {
     "ai-dev-k8s": {
-      "contentHash": "040598046d0700deead774bd6972f2106a82f6e9af1ba9d94de2339b3486651d",
-      "archiveDigest": "2c1036f678910dc1303ce8147a20f155d6228a891a1c7e96a4c26fb9665ecc5a",
-      "archiveBytes": 338432,
-      "fileCount": 49
+      "contentHash": "fb007f59a3d11ae5036c22605833fd97c6f176963bb7c7f6896ebc6e9c293af5",
+      "archiveDigest": "ba2abd2a435c123d7434b53e7899283a8f13359b350c3e29cc7b544b24c641e4",
+      "archiveBytes": 354304,
+      "fileCount": 50
     },
     "browser-testing": {
-      "contentHash": "bd0e30e1d974210dc5fb0d56f591770f5dd6735c6585add33ade9e0720ea3e07",
-      "archiveDigest": "d9f5ec7060654b4315cba17a3db592f831a34ec3044cda04d2f80eac55219688",
-      "archiveBytes": 333824,
-      "fileCount": 49
+      "contentHash": "44d6293eacc59077733b042c7c06e47e3ca461f4010d915c63882600ff78b2ed",
+      "archiveDigest": "1a4c283bc0aa3828702a12ddd2f150295e896794160cc0a08d4df5f2b125c0cb",
+      "archiveBytes": 349696,
+      "fileCount": 50
     },
     "game-dev": {
-      "contentHash": "9c386f1a13b8ab3863c20eece6979876533615ebf4eabbeb7681073bd4cd6376",
-      "archiveDigest": "cf99540a1741d286236a8d2f43b10466810dcde6b6af5dd1e90c80aaee0f6b2a",
-      "archiveBytes": 334848,
-      "fileCount": 49
+      "contentHash": "60d7397e0918d574eeae4539fd8dd04a19914c23973c457e4dadf5d2b5e9faff",
+      "archiveDigest": "fdc2a21692e5bc74268a1cd45faa490da53250087124c263585ee68f02b1535f",
+      "archiveBytes": 350720,
+      "fileCount": 50
     },
     "electronics": {
-      "contentHash": "48d0bd78f2b53d8f7808c69714269573cfe489cd107da4c7d7e31cd524a06f3a",
-      "archiveDigest": "99012b2622a73c6b8cdb3cb3e879f8e5039e7f66d216cdc3cea7bb636e127896",
-      "archiveBytes": 334336,
-      "fileCount": 49
+      "contentHash": "f9174e01c53d96cf052ec049cac938176dc87e2a04cd5f721a6f2c1a2ae61574",
+      "archiveDigest": "b52ab2a46352261024e4df217af44c50e0355fcc91c81a9c54e9ccfe0c9a8e8a",
+      "archiveBytes": 350208,
+      "fileCount": 50
     },
     "infrastructure": {
-      "contentHash": "00098ae1335bc922824da4c40e801f71e1ede756bbe0b6afebe0b31935452d97",
-      "archiveDigest": "82d7035999910096b97366cf12355b12576333a49d3dba983974a2014014ccc2",
-      "archiveBytes": 334848,
-      "fileCount": 49
+      "contentHash": "5c48e24ec6d44d3b7485a7fabe09f43743ad19ef0473af5714ff6935ce0d73b2",
+      "archiveDigest": "fb653dd58de2d234294fe3a50a34d6f7e515c44711295142e2efa979bf793dd1",
+      "archiveBytes": 350720,
+      "fileCount": 50
     }
   }
 }

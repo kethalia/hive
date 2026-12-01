@@ -3,6 +3,26 @@
 Hive is a multi-workspace Coder system. Every workspace runs in the Kubernetes cluster, and each
 template is an explicit capability boundary rather than a package-installation suggestion.
 
+## Shared skills
+
+At task start and when the work changes phase, check the installed skill descriptions for a match.
+Use a relevant skill according to its invocation rules. Some publishers make skills available only
+by explicit request. When one would help, look it up in the installed collection and suggest its
+qualified name. If the installed library has a concrete gap, check the relevant vendor or OpenAI
+catalog and tell the owner what a candidate would add. Continue the task using available tools.
+
+The workspace owner can explicitly approve additional named sources for their own home. This
+approval applies across its repositories. Keep each project's setup and external actions subject
+to that project's instructions. Use the native plugin updater for native installations.
+
+If this home is enrolled in the portable library (`~/.local/state/hive/shared-skills/enabled`
+exists), run `~/.local/bin/hive-shared-skills --if-due` at first use. A successful check is
+shared with scheduled maintenance for that UTC day. The portable collections are Emil Kowalski’s
+design skills and Cursor’s pstack for Codex, plus Benji Taylor’s Stageshow for both clients.
+Matt Pocock’s collection and the Claude versions of Emil and pstack use their native plugins.
+If the owner has connected `rea-artifacts`, use it for questions about a shipped file, such as
+which package format it uses or how two WebAssembly interfaces differ.
+
 ## Workspace catalog
 
 - `ai-dev-k8s` (`HIVE_WORKSPACE_PROFILE=software`) is the persistent development and orchestration

@@ -208,7 +208,7 @@ resource "coder_script" "workspace_cache_maintenance" {
   script             = "set -e\npython3 - <<'HIVE_CACHE_PY'\n${file("${path.module}/scripts/prune-turbo-cache.py")}\nHIVE_CACHE_PY\n${file("${path.module}/scripts/workspace-cache-maintenance.sh")}"
 }
 
-# Vendor-only maintenance; does not restart agents, change authentication, or touch plugin choices.
+# The portable library is checked only in homes where the owner enrolled.
 resource "coder_script" "official_agent_maintenance" {
   agent_id           = coder_agent.main.id
   display_name       = "Daily official agent updates"
@@ -216,8 +216,17 @@ resource "coder_script" "official_agent_maintenance" {
   cron               = "CRON_TZ=UTC 0 15 6 * * *"
   run_on_start       = false
   start_blocks_login = false
-  timeout            = 900
-  script             = "timeout 850s python3 - <<'HIVE_AGENT_UPDATE_PY'\n${file("${path.module}/scripts/update-official-agents.py")}\nHIVE_AGENT_UPDATE_PY\n"
+  timeout            = 1200
+  script = join("\n", [
+    "status=0",
+    "timeout 850s python3 - <<'HIVE_AGENT_UPDATE_PY' || status=$?",
+    file("${path.module}/scripts/update-official-agents.py"),
+    "HIVE_AGENT_UPDATE_PY",
+    "timeout 300s python3 -I - --if-due <<'HIVE_SHARED_SKILLS_PY' || status=$?",
+    file("${path.module}/scripts/update-shared-skills.py"),
+    "HIVE_SHARED_SKILLS_PY",
+    "exit $status",
+  ])
 }
 
 # Task completion is explicit. Existing/unmanaged or active worktrees are never age-pruned.
@@ -271,6 +280,7 @@ resource "coder_script" "tools_ci" {
     repositories_manifest_b64      = base64encode(file("${path.module}/repositories.txt"))
     worktree_lifecycle_script_b64  = base64encode(file("${path.module}/scripts/worktree-lifecycle.py"))
     workspace_lifecycle_script_b64 = base64encode(file("${path.module}/scripts/workspace-lifecycle.py"))
+    shared_skills_script_b64       = base64encode(file("${path.module}/scripts/update-shared-skills.py"))
   })
 }
 

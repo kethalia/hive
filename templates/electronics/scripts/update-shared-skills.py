@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Install or refresh the skill collections selected by this workspace's owner."""
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+
+
+# Keep the set of imported skills reviewed even as their upstream content changes.
+EMIL = '''animate animate-expo animation-performance animation-vocabulary apple-design ask-emil
+ask-sonner break-ui choreograph emil-design-eng find-animation-opportunities gestures
+improve-animations learn-taste mobile-native pick-ui-library prototype remove-animations
+review-animations write-swift'''.split()
+PRINCIPLES = '''attack-the-premise boundary-discipline build-the-lever encode-lessons-in-structure
+exhaust-the-design-space experience-first explain-the-number fix-root-causes foundational-thinking
+guard-the-context-window laziness-protocol make-operations-idempotent migrate-callers-then-delete-legacy-apis
+minimize-reader-load model-the-domain never-block-on-the-human outcome-oriented-execution prove-it-works
+redesign-from-first-principles separate-before-serializing-shared-state sequence-verifiable-units
+subtract-before-you-add test-behavior-not-implementation type-system-discipline'''.split()
+PSTACK = ['principle-' + name for name in PRINCIPLES] + '''benchmark-checklist bro correct
+in-your-own-words ketchup ketchup-video maintain-formal-verification-skill reframe sharpen
+tdd teach technical-writing typescript-best-practices unslop why'''.split()
+# GitHub repository, bootstrap revision, skill parent, license, reviewed directories.
+COLLECTIONS = {
+    'emil': ('emilkowalski/skills', 'cdc447ac47ade70daa931b5134a56f9ba0b26e95',
+             'skills', 'LICENSE', EMIL),
+    'pstack': ('cursor/plugins', '43fc4fd50d73f4f32cca95cf8563a4c7b24b80c9',
+               'pstack/skills', 'pstack/LICENSE', PSTACK),
+    'stageshow': ('benjitaylor/skills', '299140fafd08df55a9c234e610c3f64af3f45531',
+                  '', 'stageshow/LICENSE', ['stageshow']),
+}
+REVISION = r'[0-9a-f]{40}'
+SNAPSHOT = REVISION + r'-[0-9a-f]{64}'
+RETENTION_SECONDS = 30 * 24 * 60 * 60
+MAX_ARCHIVE = 32 * 1024 * 1024
+MAX_EXPANDED = 96 * 1024 * 1024
+
+
+def fetch(url, limit):
+    request = urllib.request.Request(url, headers={'User-Agent': 'Hive-shared-skills'})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError('upstream response exceeds size limit')
+    return data
+
+
+def prepare_manifest(skill, collection):
+    manifest = skill / 'SKILL.md'
+    text = manifest.read_text()
+    front, marker, body = text.removeprefix('---\n').partition('\n---\n')
+    if not text.startswith('---\n') or not marker:
+        raise ValueError(f'{skill.name}: invalid skill frontmatter')
+    name = f'name: {skill.name}'
+    if [line for line in front.splitlines() if line.startswith('name:')] != [name]:
+        raise ValueError(f'{skill.name}: unexpected upstream skill name')
+    # Keep upstream sibling paths intact; only the client-facing name is qualified.
+    if collection != 'stageshow' and not skill.name.startswith(collection + '-'):
+        front = re.sub(r'^' + re.escape(name) + '$', f'name: {collection}-{skill.name}', front, flags=re.MULTILINE)
+        manifest.write_text('---\n' + front + marker + body)
+    if 'disable-model-invocation: true' in front.splitlines():
+        policy = skill / 'agents/openai.yaml'
+        if policy.exists():
+            raise ValueError(f'{skill.name}: upstream Codex policy needs review')
+        policy.parent.mkdir(exist_ok=True)
+        policy.write_text('policy:\n  allow_implicit_invocation: false\n')
+
+
+def stage(name, revision, dest):
+    repo, _, parent, license_file, skills = COLLECTIONS[name]
+    data = fetch(f'https://codeload.github.com/{repo}/tar.gz/{revision}', MAX_ARCHIVE)
+    # Bound decompression even for archive entries outside our selected directories.
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as compressed:
+        expanded = compressed.read(MAX_EXPANDED + 1)
+    if len(expanded) > MAX_EXPANDED:
+        raise ValueError('upstream archive exceeds expanded size limit')
+    prefix = f'{repo.rsplit("/", 1)[1]}-{revision}/'
+    skill_parent = PurePosixPath(parent)
+    with tarfile.open(fileobj=io.BytesIO(expanded), mode='r:') as archive:
+        for entry in archive:
+            if entry.isdir() or not entry.name.startswith(prefix):
+                continue
+            path = PurePosixPath(entry.name[len(prefix):])
+            if path.is_absolute() or '..' in path.parts:
+                raise ValueError('unsafe archive path')
+            if str(path) == license_file and name != 'stageshow':
+                relative = PurePosixPath('LICENSE')
+            elif path.is_relative_to(skill_parent):
+                relative = path.relative_to(skill_parent)
+                if len(relative.parts) < 2 or relative.parts[0] not in skills:
+                    continue
+            else:
+                continue
+            if not entry.isfile() or (relative.name == 'SKILL.md' and len(relative.parts) != 2):
+                raise ValueError('unexpected entry in selected skill')
+            target = dest / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.extractfile(entry) as source, target.open('xb') as output:
+                output.write(source.read())
+            target.chmod(0o700 if entry.mode & 0o111 else 0o600)
+    for skill in skills:
+        if not (dest / skill / 'SKILL.md').is_file():
+            raise ValueError(f'{skill}: upstream skill missing')
+        prepare_manifest(dest / skill, name)
+    if not (dest / ('stageshow/LICENSE' if name == 'stageshow' else 'LICENSE')).is_file():
+        raise ValueError('upstream license missing')
+
+
+def digest(root):
+    result = hashlib.sha256()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError('snapshot directory changed')
+    for path in sorted(root.rglob('*')):
+        mode = path.lstat().st_mode
+        result.update(str(path.relative_to(root)).encode() + b'\0' + str(mode).encode() + b'\0')
+        if stat.S_ISREG(mode):
+            with path.open('rb') as current_file:
+                result.update(hashlib.file_digest(current_file, 'sha256').digest())
+        elif not stat.S_ISDIR(mode):
+            raise ValueError('unexpected snapshot file type')
+    return result.hexdigest()
+
+
+def current_snapshot(directory):
+    current = directory / 'current'
+    if not os.path.lexists(current):
+        return None
+    if not current.is_symlink():
+        raise ValueError('preserved unmanaged current destination')
+    target = os.readlink(current)
+    if not re.fullmatch(SNAPSHOT, target):
+        raise ValueError('preserved unmanaged current link')
+    if digest(directory / target) != target.split('-')[1]:
+        raise ValueError('preserved edited snapshot')
+    return target
+
+
+def atomic_text(path, value):
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as output:
+        output.write(value + '\n')
+    Path(output.name).replace(path)
+
+
+def prune_retired(directory, retired):
+    # Only snapshots recorded at a verified rotation are eligible for removal.
+    ledger = directory / 'retired.json'
+    if retired is None and not os.path.lexists(ledger):
+        return
+    history = {'previous': None, 'times': {}}
+    if os.path.lexists(ledger):
+        if ledger.is_symlink() or not ledger.is_file():
+            raise ValueError('unrecognized snapshot history')
+        history = json.loads(ledger.read_text())
+    if not isinstance(history, dict) or not isinstance(history.get('times'), dict):
+        raise ValueError('invalid snapshot history')
+    times = history['times']
+    if not all(re.fullmatch(SNAPSHOT, name) and type(stamp) is int for name, stamp in times.items()):
+        raise ValueError('invalid snapshot history entry')
+    previous = history.get('previous')
+    if 'previous' not in history or (previous is not None and (not isinstance(previous, str) or previous not in times)):
+        raise ValueError('invalid previous snapshot')
+    now = int(time.time())
+    active = (directory / 'current').readlink().name
+    changed = retired is not None
+    if retired is not None:
+        times.pop(active, None)  # Reactivated by an upstream revision rollback.
+        times[retired] = now
+        history['previous'] = retired
+    for name, stamp in list(times.items()):
+        if name in (active, history['previous']) or now - stamp < RETENTION_SECONDS:
+            continue
+        path = directory / name
+        if path.is_dir() and not path.is_symlink():
+            try:
+                checksum = digest(path)
+            except ValueError:
+                checksum = None  # An edited tree can contain a symlink or special file.
+            if checksum == name.split('-')[1]:
+                shutil.rmtree(path)
+        # Relinquish a missing, replaced, or edited snapshot and leave its contents alone.
+        del times[name]
+        changed = True
+    if changed:
+        atomic_text(ledger, json.dumps(history))
+
+
+def publish(name, directory, install):
+    previous = current_snapshot(directory)
+    repo, pinned, *_ = COLLECTIONS[name]
+    if previous is None or install:
+        revision = previous.split('-')[0] if previous else pinned
+    else:
+        revision = json.loads(fetch(f'https://api.github.com/repos/{repo}/commits/main', 1024 * 1024))['sha']
+    if not isinstance(revision, str) or not re.fullmatch(REVISION, revision):
+        raise ValueError('invalid upstream revision')
+    if previous and previous.startswith(revision + '-'):
+        return revision, None
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        source = Path(tmp) / 'source'
+        source.mkdir()
+        stage(name, revision, source)
+        checksum = digest(source)
+        snapshot = directory / f'{revision}-{checksum}'
+        if not os.path.lexists(snapshot):
+            source.rename(snapshot)
+        elif digest(snapshot) != checksum:
+            raise ValueError('preserved edited staged snapshot')
+        if current_snapshot(directory) != previous:
+            raise ValueError('preserved concurrent change')
+        link = Path(tmp) / 'current'
+        link.symlink_to(snapshot.name)
+        link.replace(directory / 'current')
+    return revision, previous
+
+
+def expose(name, directory, home):
+    codex = Path(os.environ.get('CODEX_HOME', home / '.codex'))
+    agents = [codex]
+    target = directory / 'current'
+    if name == 'stageshow':
+        target = target / name
+        agents.append(Path(os.environ.get('CLAUDE_CONFIG_DIR', home / '.claude')))
+    collisions = []
+    for agent in agents:
+        link = agent / 'skills' / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except FileExistsError:
+            if not link.is_symlink() or link.readlink() != target:
+                collisions.append(str(link))
+    if collisions:
+        raise ValueError('preserved unmanaged skill destination: ' + ', '.join(collisions))
+
+
+def main(home, args):
+    state = home / '.local/state/hive/shared-skills'
+    enabled = state / 'enabled'
+    if not args.install and not enabled.is_file():
+        return 0
+    state.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (state / 'update.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.install:
+            enabled.touch(mode=0o600, exist_ok=True)
+        today = datetime.now(timezone.utc).date().isoformat()
+        last_run = state / 'last-run.json'
+        if args.if_due and last_run.is_file():
+            try:
+                last = json.loads(last_run.read_text())
+            except (OSError, ValueError):
+                last = None
+            if isinstance(last, dict) and last.get('date') == today and last.get('ok') is True:
+                return 0
+        results = {}
+        ok = True
+        for name in COLLECTIONS:
+            try:
+                directory = state / name
+                directory.mkdir(exist_ok=True)
+                revision, retired = publish(name, directory, args.install)
+                try:
+                    prune_retired(directory, retired)
+                except (OSError, ValueError) as error:
+                    print(f'{name}: snapshot cleanup deferred: {error}', file=sys.stderr)
+                expose(name, directory, home)
+                results[name] = revision
+            except (OSError, ValueError, KeyError, tarfile.TarError, EOFError) as error:
+                results[name] = str(error)
+                ok = False
+        report = json.dumps({'date': today, 'ok': ok, 'collections': results}, indent=2)
+        atomic_text(last_run, report)
+        print(report)
+        return 0 if ok else 1
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--install', action='store_true', help='enroll this home and install pinned skills')
+    mode.add_argument('--existing', action='store_true', help='refresh an enrolled library (default)')
+    mode.add_argument('--if-due', action='store_true', help='check enrolled libraries once per UTC day')
+    os.umask(0o077)
+    raise SystemExit(main(Path.home(), parser.parse_args()))
