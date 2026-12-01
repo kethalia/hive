@@ -2,7 +2,7 @@
   "id": "browser",
   "label": "Browser testing",
   "description": "Dedicated Chrome and Playwright workspace for browser automation and visual inspection.",
-  "image": "ghcr.io/kethalia/hive-base@sha256:fc9c7b474fbd4cf85c87aeb079f7f4c6d6eaca6176d85b853b7d1e6dac8b5f10",
+  "image": "ghcr.io/kethalia/hive-base@sha256:73fd2e8741916b86de139c69f2e7e1fc0dde5a06a60d029fdbec540527e38d58",
   "image_variant": "browser",
   "capabilities": {
     "browser": true,

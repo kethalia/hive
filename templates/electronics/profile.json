@@ -2,7 +2,7 @@
   "id": "electronics",
   "label": "Electronics",
   "description": "KiCad schematic and PCB design, simulation, and hardware-oriented repositories.",
-  "image": "ghcr.io/kethalia/hive-base@sha256:487df683ad5434f8b49997b18c325eae2d631b641d9c0544b643eb019cbc3a50",
+  "image": "ghcr.io/kethalia/hive-base@sha256:8be2f071a77ef86dc4c3d56c36036a8243dbb18754029e9d9ee820b470f37823",
   "image_variant": "electronics",
   "capabilities": {
     "browser": false,

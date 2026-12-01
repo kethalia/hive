@@ -2,7 +2,7 @@
   "id": "software",
   "label": "Development & orchestration",
   "description": "Persistent repository development, delivery, and specialist workspace coordination.",
-  "image": "ghcr.io/kethalia/hive-base@sha256:1b3fe81e7a0fd14cf11d28efe0170e22a597601e72f34624873d2e275ac4f12d",
+  "image": "ghcr.io/kethalia/hive-base@sha256:1a1956751cab7d7de70f626f4aaace033c6c98e5600d3eb57dff175e23d3a82b",
   "image_variant": "cli",
   "capabilities": {
     "browser": false,
