@@ -141,10 +141,15 @@ When the template seeds a new home, the **AI Tools** startup step provisions:
 
 - The Matt Pocock native plugin for both clients.
 - Emil Kowalski and Cursor pstack as native Claude plugins and portable Codex collections.
-  The Codex pstack collection includes the compatible skills and preserves explicit invocation.
+  The [skill decision table](shared-skill-decisions.md) records which guides can be used automatically and why.
 - Stageshow as a shared skill for both clients.
 - The pinned REA 7.0.0 artifact CLI and the user-scoped `rea-artifacts` connection for each client.
   Run `rea --version` or `rea inspect-artifact /path/to/package.zip --json`.
+
+From a repository, `hive-shared-skills --list-options codex` or `--list-options claude` lists
+the client's available names and descriptions, including manual skills. Agents propose a relevant
+manual skill and wait for the user's answer before using it. In both clients the portable
+`emil-review-animations` is automatic for self-review of motion changes.
 
 The choice applies when the home volume is created. A restart retries components that failed,
 and completed components stay under the owner's control. Existing home volumes keep their
