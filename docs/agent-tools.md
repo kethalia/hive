@@ -146,6 +146,10 @@ When the template seeds a new home, the **AI Tools** startup step provisions:
 - The pinned REA 7.0.0 artifact CLI and the user-scoped `rea-artifacts` connection for each client.
   Run `rea --version` or `rea inspect-artifact /path/to/package.zip --json`.
 
+From a repository, `hive-shared-skills --list-options codex` or `--list-options claude` lists
+the client's available names and descriptions, including manual skills. Agents propose a relevant
+manual skill and wait for the user's answer before using it.
+
 The choice applies when the home volume is created. A restart retries components that failed,
 and completed components stay under the owner's control. Existing home volumes keep their
 current choices when updated to the new template. Check the **AI Tools** startup log for errors.

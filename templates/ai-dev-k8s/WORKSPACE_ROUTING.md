@@ -5,11 +5,19 @@ template is an explicit capability boundary rather than a package-installation s
 
 ## Shared skills
 
-At task start and when the work changes phase, check the installed skill descriptions for a match.
-Use a relevant skill according to its invocation rules. Some publishers make skills available only
-by explicit request. When one would help, look it up in the installed collection and suggest its
-qualified name. If the installed library has a concrete gap, check the relevant vendor or OpenAI
-catalog and tell the owner what a candidate would add. Continue the task using available tools.
+At task start and when the task changes phase, check the installed skills for a match. To include
+manual skills in discovery, run `~/.local/bin/hive-shared-skills --list-options codex` (or
+`--list-options claude`) from the task repository when the helper is installed. Search the names
+and descriptions against the work at hand. Claude also lists built-in commands.
+
+Use automatic skills according to their triggers. Treat options outside your automatic skill list
+as manual. When a manual skill would materially help, name
+the best match, explain what it would do for this task, and ask whether to use it. A yes in ordinary
+language is enough to express approval. If the client requires a slash command, give the exact
+command. Wait for approval before using the skill, and carry on with independent
+work. An explicit request for the skill already counts. Skip marginal matches and repeated
+suggestions. If the installed library has a concrete gap, check the relevant vendor or OpenAI
+catalog and tell the owner what a candidate would add.
 
 New homes get the template-approved Matt Pocock, Emil Kowalski, Cursor pstack and Benji Taylor
 Stageshow collections when the default **Shared skills and REA artifact tools** creation setting

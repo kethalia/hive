@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -246,6 +247,42 @@ def expose(name, directory, home):
         raise ValueError('preserved unmanaged skill destination: ' + ', '.join(collisions))
 
 
+def skill_options(client):
+    """Ask the installed client for enabled options in the current repository."""
+    if client == 'claude':
+        request = {'type': 'control_request', 'request_id': 'skills', 'request': {'subtype': 'initialize'}}
+        result = subprocess.run(
+            ['claude', '-p', '--input-format', 'stream-json', '--output-format', 'stream-json',
+             '--verbose', '--no-session-persistence', '--strict-mcp-config',
+             '--settings', '{"disableAllHooks":true}'],
+            input=json.dumps(request) + '\n', capture_output=True, text=True, timeout=20, check=True)
+        for line in result.stdout.splitlines():
+            reply = json.loads(line)
+            if reply.get('type') == 'control_response' and reply.get('response', {}).get('request_id') == 'skills':
+                return reply['response']['response']['commands']
+    else:
+        with subprocess.Popen(['timeout', '20s', 'codex', 'app-server'], text=True, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            try:
+                for seq, (method, params) in enumerate([
+                    ('initialize', {'clientInfo': {'name': 'hive-skill-options', 'version': '1'}}),
+                    ('skills/list', {'cwds': [os.getcwd()]}),
+                ]):
+                    proc.stdin.write(json.dumps({'id': seq, 'method': method, 'params': params}) + '\n')
+                    proc.stdin.flush()
+                    for line in proc.stdout:
+                        reply = json.loads(line)
+                        if reply.get('id') == seq:
+                            response = reply['result']
+                            break
+                    else:
+                        raise ValueError('Codex skill discovery ended before a response')
+                return [skill for group in response['data'] for skill in group['skills'] if skill['enabled']]
+            finally:
+                proc.terminate()
+    raise ValueError('Claude did not return its skill and command catalog')
+
+
 def main(home, args):
     state = home / '.local/state/hive/shared-skills'
     enabled = state / 'enabled'
@@ -293,5 +330,14 @@ if __name__ == '__main__':
     mode.add_argument('--install', action='store_true', help='enroll this home and install pinned skills')
     mode.add_argument('--existing', action='store_true', help='refresh an enrolled library (default)')
     mode.add_argument('--if-due', action='store_true', help='check enrolled libraries once per UTC day')
+    mode.add_argument('--list-options', choices=('codex', 'claude'), help='show skill names and descriptions for this repository')
     os.umask(0o077)
-    raise SystemExit(main(Path.home(), parser.parse_args()))
+    args = parser.parse_args()
+    if args.list_options:
+        try:
+            for option in sorted(skill_options(args.list_options), key=lambda row: row['name']):
+                print(option['name'], ' '.join((option.get('description') or '').split()), sep='\t')
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            sys.exit(f'{args.list_options} discovery failed: {error}')
+    else:
+        raise SystemExit(main(Path.home(), args))
