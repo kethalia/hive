@@ -38,7 +38,7 @@ tdd teach technical-writing typescript-best-practices unslop why'''.split()
 AUTOMATIC = {
     'emil': {'review-animations', 'pick-ui-library'},
     'pstack': {
-        'benchmark-checklist', 'blast-radius', 'tdd', 'technical-writing',
+        'benchmark-checklist', 'blast-radius', 'bro', 'ketchup', 'tdd', 'technical-writing',
         'typescript-best-practices', 'unslop', 'why',
         *('principle-' + n for n in (
             'attack-the-premise', 'boundary-discipline', 'explain-the-number', 'fix-root-causes',

@@ -14,6 +14,18 @@ Before sending your own prose, use `pstack-unslop` when installed. Read the guid
 context and apply it to replies, progress updates, and documents you draft. Preserve technical
 terms, uncertainty, quotes, code, commands, and any wording or format the user requested.
 
+Before claiming a task succeeded, check the outcome the user asked for. Use
+`pstack-principle-prove-it-works` when installed. For a rollout, read back the active version.
+If you can verify only part of the outcome, say which part remains unverified.
+
+When two fixes based on the same assumption fail the same check, use
+`pstack-principle-attack-the-premise` when installed. Test that assumption before a third attempt.
+
+Treat a request for a simpler explanation as permission to use `pstack-bro`. If the user lost
+the thread, rebuild the missing context first. Treat a request to catch up after substantial work
+as permission to use `pstack-ketchup`. A question about one status gets a direct answer. Follow
+these communication habits even when the skills are absent.
+
 Review your own changes before finishing. After changing animation or motion, use
 `emil-review-animations` when installed. Give it the changed diff or files and a concrete review
 question. Act on relevant findings and verify the result without waiting for user approval.
