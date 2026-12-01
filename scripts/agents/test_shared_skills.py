@@ -112,6 +112,23 @@ class SharedSkillsTests(unittest.TestCase):
         self.assertEqual(self.run_update(install=True), 0)
         self.fetch.assert_not_called()
 
+    def test_new_reviewed_pstack_entry_is_added_at_same_revision(self):
+        manifest = '---\nname: blast-radius\ndisable-model-invocation: true\n---\nCheck callers.\n'
+        with patch.dict(skills.COLLECTIONS, {'pstack': COLLECTION}, clear=True):
+            self.assertEqual(self.run_update(install=True), 0)
+            skills.COLLECTIONS['pstack'] = (*COLLECTION[:-1], ['prototype', 'blast-radius'])
+            self.source = archive(PIN, {'skills/blast-radius/SKILL.md': manifest})
+            self.assertEqual(self.run_update(install=True), 0)
+            root = self.home / '.codex/skills/pstack'
+            claude = self.home / '.claude/skills/pstack-blast-radius'
+            self.assertEqual(claude.resolve(), (root / 'blast-radius').resolve())
+            self.assertIn('disable-model-invocation: false', (claude / 'SKILL.md').read_text())
+            self.assertTrue((root / 'prototype/agents/openai.yaml').exists())
+            self.assertFalse((claude.parent / 'pstack-prototype').exists())
+            self.fetch.reset_mock()
+            self.assertEqual(self.run_update(install=True), 0)
+            self.fetch.assert_not_called()
+
     def test_unmanaged_link_and_user_edits_are_preserved(self):
         self.user_link.mkdir(parents=True)
         self.assertEqual(self.run_update(install=True), 1)

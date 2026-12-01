@@ -31,9 +31,23 @@ guard-the-context-window laziness-protocol make-operations-idempotent migrate-ca
 minimize-reader-load model-the-domain never-block-on-the-human outcome-oriented-execution prove-it-works
 redesign-from-first-principles separate-before-serializing-shared-state sequence-verifiable-units
 subtract-before-you-add test-behavior-not-implementation type-system-discipline'''.split()
-PSTACK = ['principle-' + name for name in PRINCIPLES] + '''benchmark-checklist bro correct
+PSTACK = ['principle-' + name for name in PRINCIPLES] + '''benchmark-checklist blast-radius bro correct
 in-your-own-words ketchup ketchup-video maintain-formal-verification-skill reframe sharpen
 tdd teach technical-writing typescript-best-practices unslop why'''.split()
+# Only these publisher-manual skills have been reviewed for use within an existing task.
+AUTOMATIC = {
+    'emil': {'review-animations', 'pick-ui-library'},
+    'pstack': {
+        'benchmark-checklist', 'blast-radius', 'tdd', 'technical-writing',
+        'typescript-best-practices', 'why',
+        *('principle-' + n for n in (
+            'attack-the-premise', 'boundary-discipline', 'explain-the-number', 'fix-root-causes',
+            'foundational-thinking', 'laziness-protocol', 'make-operations-idempotent',
+            'minimize-reader-load', 'model-the-domain', 'prove-it-works',
+            'separate-before-serializing-shared-state', 'sequence-verifiable-units',
+            'test-behavior-not-implementation', 'type-system-discipline')),
+    },
+}
 # GitHub repository, bootstrap revision, skill parent, license, reviewed directories.
 COLLECTIONS = {
     'emil': ('emilkowalski/skills', 'cdc447ac47ade70daa931b5134a56f9ba0b26e95',
@@ -75,7 +89,7 @@ def prepare_manifest(skill, collection):
         policy = skill / 'agents/openai.yaml'
         if policy.exists():
             raise ValueError(f'{skill.name}: upstream Codex policy needs review')
-        if collection == 'emil' and skill.name == 'review-animations':
+        if skill.name in AUTOMATIC.get(collection, ()):
             front = re.sub(r'^disable-model-invocation: true$', 'disable-model-invocation: false', front, flags=re.MULTILINE)
         else:
             policy.parent.mkdir(exist_ok=True)
@@ -211,9 +225,14 @@ def publish(name, directory, install):
     if not isinstance(revision, str) or not re.fullmatch(REVISION, revision):
         raise ValueError('invalid upstream revision')
     if previous and previous.startswith(revision + '-'):
-        # Refresh the former manual review policy even when the vendor revision is unchanged.
-        review = directory / previous / 'review-animations/SKILL.md'
-        if name != 'emil' or not review.is_file() or 'disable-model-invocation: true' not in review.read_text().split('\n---\n', 1)[0].splitlines():
+        # A reviewed exception or newly selected guide can change at the same upstream revision.
+        selected = COLLECTIONS[name][-1]
+        automatic = AUTOMATIC.get(name, set()).intersection(selected)
+        root = directory / previous
+        if (all((root / skill / 'SKILL.md').is_file() for skill in selected)
+                and not any('disable-model-invocation: true' in
+                            (root / skill / 'SKILL.md').read_text().split('\n---\n', 1)[0].splitlines()
+                            for skill in automatic)):
             return revision, None
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         source = Path(tmp) / 'source'
@@ -242,8 +261,9 @@ def expose(name, directory, home):
     links = [(codex / 'skills' / name, target)]
     if name == 'stageshow':
         links.append((claude / 'skills' / name, target))
-    if name == 'emil' and (target / 'review-animations/SKILL.md').is_file():
-        links.append((claude / 'skills/emil-review-animations', target / 'review-animations'))
+    for skill in sorted(AUTOMATIC.get(name, ())):
+        if (target / skill / 'SKILL.md').is_file():
+            links.append((claude / 'skills' / f'{name}-{skill}', target / skill))
     collisions = []
     for link, target in links:
         link.parent.mkdir(parents=True, exist_ok=True)

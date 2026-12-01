@@ -141,7 +141,7 @@ When the template seeds a new home, the **AI Tools** startup step provisions:
 
 - The Matt Pocock native plugin for both clients.
 - Emil Kowalski and Cursor pstack as native Claude plugins and portable Codex collections.
-  The Codex pstack collection includes the compatible skills and preserves explicit invocation.
+  The [skill decision table](shared-skill-decisions.md) records which guides can be used automatically and why.
 - Stageshow as a shared skill for both clients.
 - The pinned REA 7.0.0 artifact CLI and the user-scoped `rea-artifacts` connection for each client.
   Run `rea --version` or `rea inspect-artifact /path/to/package.zip --json`.

@@ -14,6 +14,11 @@ Review your own changes before finishing. After changing animation or motion, us
 `emil-review-animations` when installed. Give it the changed diff or files and a concrete review
 question. Act on relevant findings and verify the result without waiting for user approval.
 
+Use a matching automatic guide directly for debugging, checking tests or change impact, reviewing
+types or measurements, and writing requested docs. Use the qualified `pstack-*` and `emil-*`
+entries for these guides in either client. A library lookup can recommend a fit within the
+project's existing stack. Use pstack setup only on a request to configure its models or budget.
+
 Use automatic skills according to their triggers. Treat options outside your automatic skill list
 as manual. When a manual skill would materially help, name
 the best match, explain what it would do for this task, and ask whether to use it. A yes in ordinary
