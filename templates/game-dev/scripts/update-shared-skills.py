@@ -68,16 +68,19 @@ def prepare_manifest(skill, collection):
     name = f'name: {skill.name}'
     if [line for line in front.splitlines() if line.startswith('name:')] != [name]:
         raise ValueError(f'{skill.name}: unexpected upstream skill name')
-    # Keep upstream sibling paths intact; only the client-facing name is qualified.
+    # Keep upstream sibling paths intact when qualifying the client-facing name.
     if collection != 'stageshow' and not skill.name.startswith(collection + '-'):
         front = re.sub(r'^' + re.escape(name) + '$', f'name: {collection}-{skill.name}', front, flags=re.MULTILINE)
-        manifest.write_text('---\n' + front + marker + body)
     if 'disable-model-invocation: true' in front.splitlines():
         policy = skill / 'agents/openai.yaml'
         if policy.exists():
             raise ValueError(f'{skill.name}: upstream Codex policy needs review')
-        policy.parent.mkdir(exist_ok=True)
-        policy.write_text('policy:\n  allow_implicit_invocation: false\n')
+        if collection == 'emil' and skill.name == 'review-animations':
+            front = re.sub(r'^disable-model-invocation: true$', 'disable-model-invocation: false', front, flags=re.MULTILINE)
+        else:
+            policy.parent.mkdir(exist_ok=True)
+            policy.write_text('policy:\n  allow_implicit_invocation: false\n')
+    manifest.write_text('---\n' + front + marker + body)
 
 
 def stage(name, revision, dest):
@@ -208,7 +211,10 @@ def publish(name, directory, install):
     if not isinstance(revision, str) or not re.fullmatch(REVISION, revision):
         raise ValueError('invalid upstream revision')
     if previous and previous.startswith(revision + '-'):
-        return revision, None
+        # Refresh the former manual review policy even when the vendor revision is unchanged.
+        review = directory / previous / 'review-animations/SKILL.md'
+        if name != 'emil' or not review.is_file() or 'disable-model-invocation: true' not in review.read_text().split('\n---\n', 1)[0].splitlines():
+            return revision, None
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         source = Path(tmp) / 'source'
         source.mkdir()
@@ -229,14 +235,17 @@ def publish(name, directory, install):
 
 def expose(name, directory, home):
     codex = Path(os.environ.get('CODEX_HOME', home / '.codex'))
-    agents = [codex]
+    claude = Path(os.environ.get('CLAUDE_CONFIG_DIR', home / '.claude'))
     target = directory / 'current'
     if name == 'stageshow':
         target = target / name
-        agents.append(Path(os.environ.get('CLAUDE_CONFIG_DIR', home / '.claude')))
+    links = [(codex / 'skills' / name, target)]
+    if name == 'stageshow':
+        links.append((claude / 'skills' / name, target))
+    if name == 'emil' and (target / 'review-animations/SKILL.md').is_file():
+        links.append((claude / 'skills/emil-review-animations', target / 'review-animations'))
     collisions = []
-    for agent in agents:
-        link = agent / 'skills' / name
+    for link, target in links:
         link.parent.mkdir(parents=True, exist_ok=True)
         try:
             link.symlink_to(target, target_is_directory=True)

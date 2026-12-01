@@ -2,33 +2,33 @@
   "schemaVersion": 1,
   "templates": {
     "ai-dev-k8s": {
-      "contentHash": "3192c956f6a220436d6abef3fe0b70c8f2e2bf4ec5684bde133bbc00e6eb8cca",
-      "archiveDigest": "42c3e3fb148b81da866e2c7194b41855022f983ad691b021e3f074bd7817847f",
-      "archiveBytes": 377856,
+      "contentHash": "ef5d5d87a9f3c148efedbd82ffdccfc855ae96e785126c9a33062c5d31ae40d6",
+      "archiveDigest": "8a73686748d776bb7926391a337534bc807639a630fa705c577900bfaab7934a",
+      "archiveBytes": 379392,
       "fileCount": 54
     },
     "browser-testing": {
-      "contentHash": "0044b8139060adcae7566fec2a6c7a1b4e57a3cd1ba5a579beaa625bd5504c75",
-      "archiveDigest": "1c40812ee956180736ae3e7453c34be997e5a6f84d5e7be4614746d9fba87c48",
-      "archiveBytes": 373760,
+      "contentHash": "8cff2694483d1b059f632cda0e5d719be9466be7425202ff0be42adc5e1ce103",
+      "archiveDigest": "17cbf994b8617ebcc16e4245cfae594e7f431034e7b3629e17981cf30fdebae8",
+      "archiveBytes": 375296,
       "fileCount": 54
     },
     "game-dev": {
-      "contentHash": "e608eed66c434dd4a104b3b1c4bfd245622f15f0135e367efee94388dea4fb8f",
-      "archiveDigest": "b71bc42b8f66830496b857fca50ee54b6952f7ae393d1d6fa34670cce60e8bfd",
-      "archiveBytes": 374272,
+      "contentHash": "d53353c2b3525f85e13b5e66b6f6e18941e33e4557b3d68296ade7067bb36df9",
+      "archiveDigest": "0839f5ed74fa20a4bbcfc61ae2c764bcfcb21839dd678d23953fb8b7982aa9cf",
+      "archiveBytes": 375808,
       "fileCount": 54
     },
     "electronics": {
-      "contentHash": "20feec7ae320b81488419aefe0306301dfac416d5a0391d0efe34b6dd72b92fb",
-      "archiveDigest": "d3947af0852e1505be5d7660f4d01a9f7c4c50092947c9d4b2fa22e0dfa73f9d",
-      "archiveBytes": 373760,
+      "contentHash": "29a241f56113dae7af2f94c93606c86585faa8c12c310fdd1043d65948219268",
+      "archiveDigest": "6729a0814f3881204aa04b735c0f5b20ef6f314d717bbd883bb0eb56048e2873",
+      "archiveBytes": 375296,
       "fileCount": 54
     },
     "infrastructure": {
-      "contentHash": "d94ec377896aeb546668b0bb0e5cfeab8ceb49e502a7f437179773cbbd3bbd6c",
-      "archiveDigest": "f443e584d7ea41a568d6b1cb62e7484647e32016b0f8d97ad90198f542d3af1a",
-      "archiveBytes": 374272,
+      "contentHash": "253a00ac450c220b8fbd68202415e719bf59146be2f7faa64daa4fcc349b3f28",
+      "archiveDigest": "164401d4f0c7c3dfd944793b77e7d73a952786759247f010e2a707c9c2ec4b4f",
+      "archiveBytes": 375808,
       "fileCount": 54
     }
   }

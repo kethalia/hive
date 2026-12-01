@@ -1,7 +1,7 @@
 {
-  "ai-dev-k8s": "3192c956f6a220436d6abef3fe0b70c8f2e2bf4ec5684bde133bbc00e6eb8cca",
-  "browser-testing": "0044b8139060adcae7566fec2a6c7a1b4e57a3cd1ba5a579beaa625bd5504c75",
-  "game-dev": "e608eed66c434dd4a104b3b1c4bfd245622f15f0135e367efee94388dea4fb8f",
-  "electronics": "20feec7ae320b81488419aefe0306301dfac416d5a0391d0efe34b6dd72b92fb",
-  "infrastructure": "d94ec377896aeb546668b0bb0e5cfeab8ceb49e502a7f437179773cbbd3bbd6c"
+  "ai-dev-k8s": "ef5d5d87a9f3c148efedbd82ffdccfc855ae96e785126c9a33062c5d31ae40d6",
+  "browser-testing": "8cff2694483d1b059f632cda0e5d719be9466be7425202ff0be42adc5e1ce103",
+  "game-dev": "d53353c2b3525f85e13b5e66b6f6e18941e33e4557b3d68296ade7067bb36df9",
+  "electronics": "29a241f56113dae7af2f94c93606c86585faa8c12c310fdd1043d65948219268",
+  "infrastructure": "253a00ac450c220b8fbd68202415e719bf59146be2f7faa64daa4fcc349b3f28"
 }

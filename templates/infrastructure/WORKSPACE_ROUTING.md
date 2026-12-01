@@ -10,6 +10,10 @@ manual skills in discovery, run `~/.local/bin/hive-shared-skills --list-options 
 `--list-options claude`) from the task repository when the helper is installed. Search the names
 and descriptions against the work at hand. Claude also lists built-in commands.
 
+Review your own changes before finishing. After changing animation or motion, use
+`emil-review-animations` when installed. Give it the changed diff or files and a concrete review
+question. Act on relevant findings and verify the result without waiting for user approval.
+
 Use automatic skills according to their triggers. Treat options outside your automatic skill list
 as manual. When a manual skill would materially help, name
 the best match, explain what it would do for this task, and ask whether to use it. A yes in ordinary
