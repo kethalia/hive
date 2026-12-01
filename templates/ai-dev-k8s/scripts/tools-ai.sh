@@ -3,7 +3,8 @@ set -e
 # Serialize startup installs with daily maintenance of the same managed tools and skills.
 mkdir -p "$HOME/.local/state/hive/agent-updates"
 exec 9>"$HOME/.local/state/hive/agent-updates/update.lock"
-flock -w 900 9 || exit 0
+flock -w 900 9 || { printf '%s\n' '[error] AI Tools could not acquire the maintenance lock.' >&2; exit 1; }
+trap 'flock -u 9' EXIT
 
 BOLD='\033[0;1m'
 GREEN='\033[0;32m'

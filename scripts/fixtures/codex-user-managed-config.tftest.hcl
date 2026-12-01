@@ -20,7 +20,7 @@ override_resource {
 run "running_workspace" {
   command = plan
   assert {
-    condition     = coder_script.tools_ai.run_on_start && coder_script.tools_ai.start_blocks_login && coder_script.tools_ai.script == file("${path.module}/scripts/tools-ai.sh")
+    condition     = coder_script.tools_ai.run_on_start && coder_script.tools_ai.start_blocks_login && startswith(coder_script.tools_ai.script, file("${path.module}/scripts/tools-ai.sh")) && strcontains(coder_script.tools_ai.script, "install_pending rea")
     error_message = "Hive's AI Tools startup script must install and refresh the ordinary CLI."
   }
   assert {

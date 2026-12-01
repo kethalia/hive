@@ -27,6 +27,15 @@ data "coder_provisioner" "me" {}
 data "coder_workspace" "me" {}
 data "coder_workspace_owner" "me" {}
 
+data "coder_parameter" "agent_toolkit" {
+  name         = "agent_toolkit"
+  display_name = "Shared skills and REA artifact tools"
+  description  = "Set up Matt Pocock, Emil Kowalski, Cursor pstack, Stageshow and static REA artifact inspection for Codex and Claude on first use of a new home."
+  type         = "bool"
+  default      = "true"
+  mutable      = false
+}
+
 data "coder_parameter" "enable_opencode" {
   name         = "enable_opencode"
   display_name = "OpenCode CLI"
@@ -208,7 +217,7 @@ resource "coder_script" "workspace_cache_maintenance" {
   script             = "set -e\npython3 - <<'HIVE_CACHE_PY'\n${file("${path.module}/scripts/prune-turbo-cache.py")}\nHIVE_CACHE_PY\n${file("${path.module}/scripts/workspace-cache-maintenance.sh")}"
 }
 
-# Vendor-only maintenance; does not restart agents, change authentication, or touch plugin choices.
+# The portable library is checked only in homes where the owner enrolled.
 resource "coder_script" "official_agent_maintenance" {
   agent_id           = coder_agent.main.id
   display_name       = "Daily official agent updates"
@@ -216,8 +225,17 @@ resource "coder_script" "official_agent_maintenance" {
   cron               = "CRON_TZ=UTC 0 15 6 * * *"
   run_on_start       = false
   start_blocks_login = false
-  timeout            = 900
-  script             = "timeout 850s python3 - <<'HIVE_AGENT_UPDATE_PY'\n${file("${path.module}/scripts/update-official-agents.py")}\nHIVE_AGENT_UPDATE_PY\n"
+  timeout            = 1200
+  script = join("\n", [
+    "status=0",
+    "timeout 850s python3 - <<'HIVE_AGENT_UPDATE_PY' || status=$?",
+    file("${path.module}/scripts/update-official-agents.py"),
+    "HIVE_AGENT_UPDATE_PY",
+    "timeout 300s python3 -I - --if-due <<'HIVE_SHARED_SKILLS_PY' || status=$?",
+    file("${path.module}/scripts/update-shared-skills.py"),
+    "HIVE_SHARED_SKILLS_PY",
+    "exit $status",
+  ])
 }
 
 # Task completion is explicit. Existing/unmanaged or active worktrees are never age-pruned.
@@ -280,7 +298,14 @@ resource "coder_script" "tools_ai" {
   icon               = "/icon/terminal.svg"
   run_on_start       = true
   start_blocks_login = true
-  script             = file("${path.module}/scripts/tools-ai.sh")
+  script = join("\n", [
+    file("${path.module}/scripts/tools-ai.sh"),
+    templatefile("${path.module}/scripts/agent-defaults.sh.tftpl", {
+      portable_skills = file("${path.module}/scripts/update-shared-skills.py")
+      native_plugins  = file("${path.module}/scripts/install-shared-plugins.py")
+      rea_artifacts   = file("${path.module}/scripts/install-rea-artifacts.py")
+    }),
+  ])
 }
 
 resource "coder_script" "agent_integrations" {
@@ -690,7 +715,8 @@ resource "kubernetes_deployment_v1" "workspace" {
           command = [
             "sh",
             "-c",
-            "if [ ! -e /target/.hive-image-seeded ]; then cp -R --no-preserve=ownership,timestamps /home/coder/. /target/ && touch /target/.hive-image-seeded; fi",
+            file("${path.module}/scripts/seed-home.sh"),
+            "seed-home", "/home/coder", "/target", data.coder_parameter.agent_toolkit.value,
           ]
 
           security_context {

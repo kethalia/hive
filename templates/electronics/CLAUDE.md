@@ -14,5 +14,6 @@ default; treat flashing and bench validation as external steps unless a device p
 provided.
 
 Use repository-local source, Git history, issues, datasheets, and `AGENTS.md` files as the source of
-truth. Use only vendor-published or OpenAI-curated skills and plugins. Do not require or sync an
+truth. Use only vendor-published or OpenAI-curated skills and plugins, or sources explicitly approved
+in the Shared skills section or by the workspace owner. Do not require or sync an
 Obsidian vault.

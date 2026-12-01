@@ -14,5 +14,6 @@ wrappers; the template supplies pinned platform clients but does not grant clust
 access.
 
 Use repository-local source, Git history, issues, runbooks, and `AGENTS.md` files as the source of
-truth. Use only vendor-published or OpenAI-curated skills and plugins. Do not require or sync an
+truth. Use only vendor-published or OpenAI-curated skills and plugins, or sources explicitly approved
+in the Shared skills section or by the workspace owner. Do not require or sync an
 Obsidian vault.

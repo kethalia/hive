@@ -240,8 +240,13 @@ function verifyPodSecurity() {
   assert.match(terraform, /resource "coder_agent" "main"[\s\S]*?arch\s*=\s*"amd64"/);
   assert.match(terraform, /init_container \{/);
   assert.match(terraform, /name\s*=\s*"seed-home"/);
-  assert.match(terraform, /cp -R --no-preserve=ownership,timestamps \/home\/coder\/\. \/target\//);
-  assert.doesNotMatch(terraform, /cp -a \/home\/coder\/\. \/target\//);
+  assert.match(
+    terraform,
+    /file\("\$\{path\.module\}\/scripts\/seed-home\.sh"\),\s*"seed-home", "\/home\/coder", "\/target", data\.coder_parameter\.agent_toolkit\.value/,
+  );
+  const seed = readTemplateFile("scripts/seed-home.sh");
+  assert.match(seed, /cp -R --no-preserve=ownership,timestamps "\$source_home\/\." "\$volume\/"/);
+  assert.doesNotMatch(seed, /cp -a /);
   assert.match(terraform, /allow_privilege_escalation\s*=\s*false/);
   assert.doesNotMatch(terraform, /allow_privilege_escalation\s*=\s*true/);
   assert.match(terraform, /automount_service_account_token\s*=\s*false/);
@@ -267,9 +272,14 @@ function verifyPodSecurity() {
   assert.doesNotMatch(terraform, /ignore_changes\s*=\s*all/);
   assert.deepEqual(
     [...terraform.matchAll(/data "coder_parameter" "([^"]+)"/g)].map((match) => match[1]),
-    ["enable_opencode"],
-    "Only an optional CLI may be selected; profile capabilities and resources stay fixed",
+    ["agent_toolkit", "enable_opencode"],
+    "Only the shared toolkit and OpenCode are selectable software defaults",
   );
+  const toolkit = terraform.match(/data "coder_parameter" "agent_toolkit" \{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(toolkit);
+  assert.match(toolkit, /type\s*=\s*"bool"/);
+  assert.match(toolkit, /default\s*=\s*"true"/);
+  assert.match(toolkit, /mutable\s*=\s*false/);
   assert.doesNotMatch(terraform, /variable "/);
   assert.doesNotMatch(terraform, /module "dotfiles"/);
   assert.match(terraform, /storage\s*=\s*local\.profile\.resources\.storage/);

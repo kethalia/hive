@@ -1,0 +1,32 @@
+# Appended to AI Tools after both native clients have been provisioned.
+skills_helper=$(mktemp "$HOME/.local/bin/.hive-shared-skills.XXXXXX")
+cat > "$skills_helper" <<'HIVE_PORTABLE_SKILLS'
+${portable_skills}
+HIVE_PORTABLE_SKILLS
+chmod 700 "$skills_helper"
+mv -fT -- "$skills_helper" "$HOME/.local/bin/hive-shared-skills"
+
+defaults="$HOME/.local/state/hive/agent-defaults"
+[ -d "$defaults" ] || exit 0
+status=0
+install_pending() {
+  local component=$1
+  shift
+  [ -f "$defaults/$component.pending" ] || return 0
+  if "$@"; then
+    rm -- "$defaults/$component.pending"
+    printf '[ok] Installed %s for this home.\n' "$component"
+  else
+    printf '[error] %s provisioning incomplete. AI Tools will retry on the next start.\n' "$component" >&2
+    status=1
+  fi
+}
+
+install_pending skills timeout -k 10s 240s "$HOME/.local/bin/hive-shared-skills" --install
+install_pending plugins timeout -k 10s 360s python3 -I - <<'HIVE_NATIVE_PLUGINS'
+${native_plugins}
+HIVE_NATIVE_PLUGINS
+install_pending rea timeout -k 10s 300s python3 -I - <<'HIVE_REA_ARTIFACTS'
+${rea_artifacts}
+HIVE_REA_ARTIFACTS
+exit "$status"
