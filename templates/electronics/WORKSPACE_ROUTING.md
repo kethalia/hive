@@ -5,10 +5,10 @@ template is an explicit capability boundary rather than a package-installation s
 
 ## Shared skills
 
-At task start and when the task changes phase, check the installed skills for a match. To include
-manual skills in discovery, run `~/.local/bin/hive-shared-skills --list-options codex` (or
-`--list-options claude`) from the task repository when the helper is installed. Search the names
-and descriptions against the work at hand. Claude also lists built-in commands.
+Before starting every task, including a question, use the Hive-provided `hive-task-start` skill.
+Apply it again when the task changes phase. Read it once per context from
+`~/.codex/skills/hive-task-start/SKILL.md` in Codex or `~/.claude/skills/hive-task-start/SKILL.md`
+in Claude. If the file is unavailable, check the installed skills directly.
 
 Before sending your own prose, use `pstack-unslop` when installed. Read the guide once per
 context and apply it to replies, progress updates, and documents you draft. Preserve technical
@@ -35,13 +35,7 @@ types or measurements, and writing requested docs. Use the qualified `pstack-*` 
 entries for these guides in either client. A library lookup can recommend a fit within the
 project's existing stack. Use pstack setup only on a request to configure its models or budget.
 
-Use automatic skills according to their triggers. Treat options outside your automatic skill list
-as manual. When a manual skill would materially help, name
-the best match, explain what it would do for this task, and ask whether to use it. A yes in ordinary
-language is enough to express approval. If the client requires a slash command, give the exact
-command. Wait for approval before using the skill, and carry on with independent
-work. An explicit request for the skill already counts. Skip marginal matches and repeated
-suggestions. If the installed library has a concrete gap, check the relevant vendor or OpenAI
+If the installed library has a concrete gap, check the relevant vendor or OpenAI
 catalog and tell the owner what a candidate would add.
 
 New homes get the template-approved Matt Pocock, Emil Kowalski, Cursor pstack and Benji Taylor

@@ -46,6 +46,7 @@ const sharedRelativePaths = [
   "assets/agent-bridge.tar.sha256",
   "assets/agent-bridge.manifest.sha256",
   "assets/agent-bridge.helper.sha256",
+  "assets/hive-task-start/SKILL.md",
   "WORKSPACE_ROUTING.md",
   ...canonicalScriptRelativePaths,
 ].sort();

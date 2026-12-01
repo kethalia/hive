@@ -214,21 +214,20 @@ remove_vault_managed_context() {
   done
 }
 
-write_managed_agent_context() {
-  local agent_directory agent_file="$1" agent_tmp
-
+write_managed_agent_file() {
+  local agent_directory agent_file="$1" agent_tmp parent
   agent_directory="$(dirname -- "$agent_file")"
-  if [ -L "$agent_directory" ]; then
-    printf 'WARNING: preserving symlinked agent directory without refreshing context: %s\n' \
-      "$agent_directory" >&2
-    return 0
-  fi
+  parent="$agent_directory"
+  while [ "$parent" != "$HOME" ]; do
+    if [ -L "$parent" ]; then
+      printf 'WARNING: preserving symlinked agent directory: %s\n' "$parent" >&2
+      return 0
+    fi
+    parent="$(dirname -- "$parent")"
+  done
   mkdir -p "$agent_directory"
   agent_tmp="$(mktemp "$agent_directory/.hive-agent-context.XXXXXX")"
-  if ! cat > "$agent_tmp" << 'AGENTEOF'
-${claude_md_content}
-AGENTEOF
-  then
+  if ! cat > "$agent_tmp"; then
     rm -f -- "$agent_tmp"
     return 1
   fi
@@ -239,7 +238,19 @@ AGENTEOF
   fi
 }
 
+write_managed_agent_context() {
+  write_managed_agent_file "$1" <<'AGENTEOF'
+${claude_md_content}
+AGENTEOF
+}
+
 initialize_agent_context() {
+  local client
+  for client in .codex .claude; do
+    write_managed_agent_file "$HOME/$client/skills/hive-task-start/SKILL.md" <<'HIVESKILL'
+${task_start_skill}
+HIVESKILL
+  done
   # These are workspace-profile defaults managed by Hive. Preserve linked configuration directories;
   # otherwise atomic replacement prevents a context symlink from redirecting writes or chmod.
   write_managed_agent_context "$HOME/.codex/AGENTS.md"
