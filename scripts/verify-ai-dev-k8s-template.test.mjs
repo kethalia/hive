@@ -425,7 +425,9 @@ function runVaultManagedContextCleanupFixture() {
 
   assert.ok(functionMatch);
   const claudeTemplateToken = "$" + "{claude_md_content}";
-  const writerMatch = initScript.match(/write_managed_agent_context\(\) \{[\s\S]*?\n\}/);
+  const writerMatch = initScript.match(
+    /write_managed_agent_file\(\) \{[\s\S]*?write_managed_agent_context\(\) \{[\s\S]*?\n\}/,
+  );
 
   assert.ok(writerMatch);
   const renderedFunctions = `${writerMatch[0]}\n${functionMatch[0]}`
@@ -499,13 +501,17 @@ function runAgentContextInitializationFixture(
   }
 
   const claudeTemplateToken = "$" + "{claude_md_content}";
-  const writerMatch = initScript.match(/write_managed_agent_context\(\) \{[\s\S]*?\n\}/);
+  const writerMatch = initScript.match(
+    /write_managed_agent_file\(\) \{[\s\S]*?write_managed_agent_context\(\) \{[\s\S]*?\n\}/,
+  );
 
   assert.ok(writerMatch);
-  const renderedFunctions = `${writerMatch[0]}\n${functionMatch[0]}`.replace(
-    claudeTemplateToken,
-    renderedContext.trimEnd(),
-  );
+  const renderedFunctions = `${writerMatch[0]}\n${functionMatch[0]}`
+    .replace(claudeTemplateToken, renderedContext.trimEnd())
+    .replace(
+      "$" + "{task_start_skill}",
+      readTemplateFile("assets/hive-task-start/SKILL.md").trimEnd(),
+    );
   const script = join(fixtureRoot, "initialize-agent-context.sh");
   writeFileSync(script, `${renderedFunctions}\ninitialize_agent_context\n`);
   const result = spawnSync("bash", [script], {
@@ -519,6 +525,12 @@ function runAgentContextInitializationFixture(
 function verifyAgentContextInitialization() {
   const fresh = runAgentContextInitializationFixture();
   assert.equal(fresh.result.status, 0, fresh.result.stderr);
+  for (const client of [".codex", ".claude"]) {
+    assert.equal(
+      readFileSync(join(fresh.home, client, "skills/hive-task-start/SKILL.md"), "utf8"),
+      readTemplateFile("assets/hive-task-start/SKILL.md"),
+    );
+  }
   assert.equal(
     readFileSync(join(fresh.home, ".codex", "AGENTS.md"), "utf8"),
     fresh.renderedContext,
@@ -568,6 +580,17 @@ function verifyAgentContextInitialization() {
     assert.equal(lstatSync(globalContext).isSymbolicLink(), false);
     assert.equal(readFileSync(globalContext, "utf8"), symlinked.renderedContext);
   }
+
+  const linkedSkills = runAgentContextInitializationFixture(
+    { "dotfiles/skills/hive-task-start/SKILL.md": "owner skill" },
+    {},
+    { ".claude/skills": "../dotfiles/skills" },
+  );
+  assert.equal(linkedSkills.result.status, 0, linkedSkills.result.stderr);
+  assert.equal(
+    readFileSync(join(linkedSkills.home, "dotfiles/skills/hive-task-start/SKILL.md"), "utf8"),
+    "owner skill",
+  );
 
   const linkedCodex = "# Codex dotfiles context\n";
   const linkedClaude = "# Claude dotfiles context\n";
