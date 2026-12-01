@@ -102,7 +102,10 @@ test("every profile leaves Codex installation, configuration, and authentication
     assert.ok(tools, `${template}: Hive owns AI CLI installation`);
     assert.match(tools, /run_on_start\s*=\s*true/);
     assert.match(tools, /start_blocks_login\s*=\s*true/);
-    assert.match(tools, /script\s*=\s*file\("\$\{path\.module\}\/scripts\/tools-ai\.sh"\)/);
+    assert.match(
+      tools,
+      /script\s*=\s*join\([\s\S]*file\("\$\{path\.module\}\/scripts\/tools-ai\.sh"\),\s*templatefile\("\$\{path\.module\}\/scripts\/agent-defaults\.sh\.tftpl"/,
+    );
   }
 });
 

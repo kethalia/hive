@@ -2,4 +2,4 @@
 "hive-web": patch
 ---
 
-Add cross-repository skill discovery guidance and daily refresh of owner-enrolled skill libraries for Codex and Claude.
+Seed approved cross-repository skills and REA artifact inspection for Codex and Claude by default in newly created workspace homes. Add automatic skill refresh and a workspace creation setting to opt out.

@@ -133,6 +133,23 @@ Neon's catalog plugin is an optional desktop connection; it cannot be silently
 installed or authenticated into the user's desktop account by a Coder template.
 The template provides the official skill and remote MCP integration for native CLIs.
 
+## New workspace skill and REA defaults
+
+The five interactive Coder templates enable **Shared skills and REA artifact tools** by default
+for every owner. Set `agent_toolkit=false` at workspace creation to skip the bundle.
+When the template seeds a new home, the **AI Tools** startup step provisions:
+
+- The Matt Pocock native plugin for both clients.
+- Emil Kowalski and Cursor pstack as native Claude plugins and portable Codex collections.
+  The Codex pstack collection includes the compatible skills and preserves explicit invocation.
+- Stageshow as a shared skill for both clients.
+- The pinned REA 7.0.0 artifact CLI and the user-scoped `rea-artifacts` connection for each client.
+  Run `rea --version` or `rea inspect-artifact /path/to/package.zip --json`.
+
+The choice applies when the home volume is created. A restart retries components that failed,
+and completed components stay under the owner's control. Existing home volumes keep their
+current choices when updated to the new template. Check the **AI Tools** startup log for errors.
+
 ## Scheduled official updates
 
 The workspace template schedules official agent maintenance daily at 06:15 UTC
@@ -146,6 +163,9 @@ Vercel skills, and the official Neon PostgreSQL skill in the software profile.
 Updates do not authenticate accounts, provision resources, restart sessions, or
 upgrade repository dependencies. Pinned TypeScript tooling and user-selected
 plugins remain governed by template/native plugin updates, not this job.
+
+The same schedule refreshes enrolled portable collections. Results are recorded in
+`~/.local/state/hive/shared-skills/last-run.json`. REA uses the template's pinned release.
 
 The installer and scheduled maintenance serialize shared changes. Skill updates
 stage vendor content and preserve user modifications and unmanaged destinations.

@@ -246,8 +246,15 @@ initialize_agent_context() {
   write_managed_agent_context "$HOME/.claude/CLAUDE.md"
 }
 
-configure_codex_mcp
-configure_json_mcp
+(
+  # Coder can run AI Tools at the same time as this script. Serialize writes
+  # to the user-level client configs with the native plugin/MCP installers.
+  mkdir -p "$HOME/.local/state/hive/agent-updates"
+  exec 8>"$HOME/.local/state/hive/agent-updates/update.lock"
+  flock 8
+  configure_codex_mcp
+  configure_json_mcp
+)
 remove_vault_managed_context
 initialize_agent_context
 

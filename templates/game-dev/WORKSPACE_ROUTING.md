@@ -11,17 +11,16 @@ by explicit request. When one would help, look it up in the installed collection
 qualified name. If the installed library has a concrete gap, check the relevant vendor or OpenAI
 catalog and tell the owner what a candidate would add. Continue the task using available tools.
 
-The workspace owner can explicitly approve additional named sources for their own home. This
-approval applies across its repositories. Keep each project's setup and external actions subject
-to that project's instructions. Use the native plugin updater for native installations.
+New homes get the template-approved Matt Pocock, Emil Kowalski, Cursor pstack and Benji Taylor
+Stageshow collections when the default **Shared skills and REA artifact tools** creation setting
+is enabled. Each collection is available across repos. Use the connected `rea-artifacts` tools
+for questions about shipped files, such as package formats and WebAssembly interface changes.
+The owner can approve additional named sources for their home. Follow each project's instructions
+for project setup and external actions.
 
-If this home is enrolled in the portable library (`~/.local/state/hive/shared-skills/enabled`
-exists), run `~/.local/bin/hive-shared-skills --if-due` at first use. A successful check is
-shared with scheduled maintenance for that UTC day. The portable collections are Emil Kowalski’s
-design skills and Cursor’s pstack for Codex, plus Benji Taylor’s Stageshow for both clients.
-Matt Pocock’s collection and the Claude versions of Emil and pstack use their native plugins.
-If the owner has connected `rea-artifacts`, use it for questions about a shipped file, such as
-which package format it uses or how two WebAssembly interfaces differ.
+The native clients update their own plugins. If `~/.local/state/hive/shared-skills/enabled` exists,
+run `~/.local/bin/hive-shared-skills --if-due` at first use. A successful check covers the
+portable collections for that UTC day.
 
 ## Workspace catalog
 

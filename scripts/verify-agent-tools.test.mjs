@@ -22,10 +22,18 @@ test("official updates preserve user edits and failed tool installations", () =>
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
 
-test("owner-enrolled shared skills update across repositories", () => {
+test("fresh workspace tools install once and shared skills update across repositories", () => {
   const result = spawnSync(
     "python3",
-    ["-B", "-m", "unittest", "scripts/agents/test_shared_skills.py"],
+    [
+      "-B",
+      "-m",
+      "unittest",
+      "scripts/agents/test_shared_skills.py",
+      "scripts/agents/test_agent_defaults.py",
+      "scripts/agents/test_shared_plugins.py",
+      "scripts/agents/test_rea_artifacts.py",
+    ],
     {
       encoding: "utf8",
     },

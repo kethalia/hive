@@ -18,5 +18,6 @@ File Browser, Coder CLI, and tmux. Route Chrome, Playwright, and visual browser 
 Testing; route game, electronics, and privileged infrastructure work to their matching specialist
 profiles. Do not assume a host Docker socket, GPU, physical device, or production credential exists.
 
-Use only vendor-published or OpenAI-curated skills and plugins. Do not install locally authored
+Use only vendor-published or OpenAI-curated skills and plugins, or sources explicitly approved
+in the Shared skills section or by the workspace owner. Do not install locally authored
 domain-expertise prompts without explicit expert review. Do not require or sync an Obsidian vault.

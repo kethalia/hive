@@ -12,4 +12,5 @@ Treat cookies, downloads, traces, screenshots, and authenticated browser profile
 sensitive. Keep them out of Git unless the repository explicitly requires reviewed fixtures.
 
 Use repository-local source, Git history, issues, and `AGENTS.md` files as the source of truth. Use
-only vendor-published or OpenAI-curated skills and plugins. Do not require or sync an Obsidian vault.
+only vendor-published or OpenAI-curated skills and plugins, or sources explicitly approved
+in the Shared skills section or by the workspace owner. Do not require or sync an Obsidian vault.

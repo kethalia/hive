@@ -78,10 +78,6 @@ worktree_helper=$(mktemp "$HOME/.local/bin/.hive-worktree.XXXXXX")
 printf '%s' "${worktree_lifecycle_script_b64}" | base64 -d > "$worktree_helper"
 chmod 755 "$worktree_helper"
 mv -fT -- "$worktree_helper" "$HOME/.local/bin/hive-worktree"
-skills_helper=$(mktemp "$HOME/.local/bin/.hive-shared-skills.XXXXXX")
-printf '%s' "${shared_skills_script_b64}" | base64 -d > "$skills_helper"
-chmod 700 "$skills_helper"
-mv -fT -- "$skills_helper" "$HOME/.local/bin/hive-shared-skills"
 if [ "$HIVE_WORKSPACE_PROFILE" = "software" ]; then
   workspace_helper=$(mktemp "$HOME/.local/bin/.hive-workspace.XXXXXX")
   printf '%s' "${workspace_lifecycle_script_b64}" | base64 -d > "$workspace_helper"
