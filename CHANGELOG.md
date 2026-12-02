@@ -1,5 +1,11 @@
 # hive-orchestrator
 
+## 2.34.4
+
+### Patch Changes
+
+- 3d6a886: Release the updated Kubernetes workspace image digests with the bundled Coder templates.
+
 ## 2.34.3
 
 ### Patch Changes
