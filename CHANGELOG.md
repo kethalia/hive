@@ -1,5 +1,11 @@
 # hive-orchestrator
 
+## 2.34.2
+
+### Patch Changes
+
+- fd428d6: Restore publication of the five workspace templates and refresh their archive hashes whenever the workspace image digests change.
+
 ## 2.34.1
 
 ### Patch Changes

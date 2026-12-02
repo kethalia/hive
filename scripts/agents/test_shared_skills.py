@@ -86,6 +86,49 @@ class SharedSkillsTests(unittest.TestCase):
         self.assertEqual(self.run_update(), 0)
         self.assertEqual((leaf / 'examples/reference.md').read_text(), NEXT)
 
+    def test_existing_manual_animation_review_becomes_automatic_for_both_clients(self):
+        manifest = '---\nname: review-animations\ndisable-model-invocation: true\n---\nReview the diff.\n'
+        self.source = archive(PIN, {'skills/review-animations/SKILL.md': manifest,
+                                    'skills/review-animations/STANDARDS.md': 'standards'})
+        skills.COLLECTIONS['emil'] = (*COLLECTION[:-1], ['prototype', 'review-animations'])
+        directory = self.state / 'emil'
+        previous = directory / 'legacy'
+        leaf = previous / 'review-animations'
+        (leaf / 'agents').mkdir(parents=True)
+        (leaf / 'SKILL.md').write_text(manifest.replace('name: review-', 'name: emil-review-'))
+        (leaf / 'agents/openai.yaml').write_text('policy:\n  allow_implicit_invocation: false\n')
+        snapshot = PIN + '-' + skills.digest(previous)
+        previous.rename(directory / snapshot)
+        (directory / 'current').symlink_to(snapshot)
+        self.assertEqual(self.run_update(install=True), 0)
+        review = self.user_link / 'review-animations'
+        claude = self.home / '.claude/skills/emil-review-animations'
+        self.assertEqual(claude.resolve(), review.resolve())
+        self.assertIn('disable-model-invocation: false', (review / 'SKILL.md').read_text())
+        self.assertFalse((review / 'agents/openai.yaml').exists())
+        self.assertEqual((claude / 'STANDARDS.md').read_text(), 'standards')
+        self.assertTrue((self.user_link / 'prototype/agents/openai.yaml').is_file())
+        self.fetch.reset_mock()
+        self.assertEqual(self.run_update(install=True), 0)
+        self.fetch.assert_not_called()
+
+    def test_new_reviewed_pstack_entry_is_added_at_same_revision(self):
+        manifest = '---\nname: blast-radius\ndisable-model-invocation: true\n---\nCheck callers.\n'
+        with patch.dict(skills.COLLECTIONS, {'pstack': COLLECTION}, clear=True):
+            self.assertEqual(self.run_update(install=True), 0)
+            skills.COLLECTIONS['pstack'] = (*COLLECTION[:-1], ['prototype', 'blast-radius'])
+            self.source = archive(PIN, {'skills/blast-radius/SKILL.md': manifest})
+            self.assertEqual(self.run_update(install=True), 0)
+            root = self.home / '.codex/skills/pstack'
+            claude = self.home / '.claude/skills/pstack-blast-radius'
+            self.assertEqual(claude.resolve(), (root / 'blast-radius').resolve())
+            self.assertIn('disable-model-invocation: false', (claude / 'SKILL.md').read_text())
+            self.assertTrue((root / 'prototype/agents/openai.yaml').exists())
+            self.assertFalse((claude.parent / 'pstack-prototype').exists())
+            self.fetch.reset_mock()
+            self.assertEqual(self.run_update(install=True), 0)
+            self.fetch.assert_not_called()
+
     def test_unmanaged_link_and_user_edits_are_preserved(self):
         self.user_link.mkdir(parents=True)
         self.assertEqual(self.run_update(install=True), 1)

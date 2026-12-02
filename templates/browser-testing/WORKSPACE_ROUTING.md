@@ -5,11 +5,38 @@ template is an explicit capability boundary rather than a package-installation s
 
 ## Shared skills
 
-At task start and when the work changes phase, check the installed skill descriptions for a match.
-Use a relevant skill according to its invocation rules. Some publishers make skills available only
-by explicit request. When one would help, look it up in the installed collection and suggest its
-qualified name. If the installed library has a concrete gap, check the relevant vendor or OpenAI
-catalog and tell the owner what a candidate would add. Continue the task using available tools.
+Before starting every task, including a question, use the Hive-provided `hive-task-start` skill.
+Apply it again when the task changes phase. Read it once per context from
+`~/.codex/skills/hive-task-start/SKILL.md` in Codex or `~/.claude/skills/hive-task-start/SKILL.md`
+in Claude. If the file is unavailable, check the installed skills directly.
+
+Before sending your own prose, use `pstack-unslop` when installed. Read the guide once per
+context and apply it to replies, progress updates, and documents you draft. Preserve technical
+terms, uncertainty, quotes, code, commands, and any wording or format the user requested.
+
+Before claiming a task succeeded, check the outcome the user asked for. Use
+`pstack-principle-prove-it-works` when installed. For a rollout, read back the active version.
+If you can verify only part of the outcome, say which part remains unverified.
+
+When two fixes based on the same assumption fail the same check, use
+`pstack-principle-attack-the-premise` when installed. Test that assumption before a third attempt.
+
+Treat a request for a simpler explanation as permission to use `pstack-bro`. If the user lost
+the thread, rebuild the missing context first. Treat a request to catch up after substantial work
+as permission to use `pstack-ketchup`. A question about one status gets a direct answer. Follow
+these communication habits even when the skills are absent.
+
+Review your own changes before finishing. After changing animation or motion, use
+`emil-review-animations` when installed. Give it the changed diff or files and a concrete review
+question. Act on relevant findings and verify the result without waiting for user approval.
+
+Use a matching automatic guide directly for debugging, checking tests or change impact, reviewing
+types or measurements, and writing requested docs. Use the qualified `pstack-*` and `emil-*`
+entries for these guides in either client. A library lookup can recommend a fit within the
+project's existing stack. Use pstack setup only on a request to configure its models or budget.
+
+If the installed library has a concrete gap, check the relevant vendor or OpenAI
+catalog and tell the owner what a candidate would add.
 
 New homes get the template-approved Matt Pocock, Emil Kowalski, Cursor pstack and Benji Taylor
 Stageshow collections when the default **Shared skills and REA artifact tools** creation setting

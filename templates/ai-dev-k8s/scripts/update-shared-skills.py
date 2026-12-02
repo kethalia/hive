@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -30,9 +31,23 @@ guard-the-context-window laziness-protocol make-operations-idempotent migrate-ca
 minimize-reader-load model-the-domain never-block-on-the-human outcome-oriented-execution prove-it-works
 redesign-from-first-principles separate-before-serializing-shared-state sequence-verifiable-units
 subtract-before-you-add test-behavior-not-implementation type-system-discipline'''.split()
-PSTACK = ['principle-' + name for name in PRINCIPLES] + '''benchmark-checklist bro correct
+PSTACK = ['principle-' + name for name in PRINCIPLES] + '''benchmark-checklist blast-radius bro correct
 in-your-own-words ketchup ketchup-video maintain-formal-verification-skill reframe sharpen
 tdd teach technical-writing typescript-best-practices unslop why'''.split()
+# Only these publisher-manual skills have been reviewed for use within an existing task.
+AUTOMATIC = {
+    'emil': {'review-animations', 'pick-ui-library'},
+    'pstack': {
+        'benchmark-checklist', 'blast-radius', 'bro', 'ketchup', 'tdd', 'technical-writing',
+        'typescript-best-practices', 'unslop', 'why',
+        *('principle-' + n for n in (
+            'attack-the-premise', 'boundary-discipline', 'explain-the-number', 'fix-root-causes',
+            'foundational-thinking', 'laziness-protocol', 'make-operations-idempotent',
+            'minimize-reader-load', 'model-the-domain', 'prove-it-works',
+            'separate-before-serializing-shared-state', 'sequence-verifiable-units',
+            'test-behavior-not-implementation', 'type-system-discipline')),
+    },
+}
 # GitHub repository, bootstrap revision, skill parent, license, reviewed directories.
 COLLECTIONS = {
     'emil': ('emilkowalski/skills', 'cdc447ac47ade70daa931b5134a56f9ba0b26e95',
@@ -67,16 +82,19 @@ def prepare_manifest(skill, collection):
     name = f'name: {skill.name}'
     if [line for line in front.splitlines() if line.startswith('name:')] != [name]:
         raise ValueError(f'{skill.name}: unexpected upstream skill name')
-    # Keep upstream sibling paths intact; only the client-facing name is qualified.
+    # Keep upstream sibling paths intact when qualifying the client-facing name.
     if collection != 'stageshow' and not skill.name.startswith(collection + '-'):
         front = re.sub(r'^' + re.escape(name) + '$', f'name: {collection}-{skill.name}', front, flags=re.MULTILINE)
-        manifest.write_text('---\n' + front + marker + body)
     if 'disable-model-invocation: true' in front.splitlines():
         policy = skill / 'agents/openai.yaml'
         if policy.exists():
             raise ValueError(f'{skill.name}: upstream Codex policy needs review')
-        policy.parent.mkdir(exist_ok=True)
-        policy.write_text('policy:\n  allow_implicit_invocation: false\n')
+        if skill.name in AUTOMATIC.get(collection, ()):
+            front = re.sub(r'^disable-model-invocation: true$', 'disable-model-invocation: false', front, flags=re.MULTILINE)
+        else:
+            policy.parent.mkdir(exist_ok=True)
+            policy.write_text('policy:\n  allow_implicit_invocation: false\n')
+    manifest.write_text('---\n' + front + marker + body)
 
 
 def stage(name, revision, dest):
@@ -207,7 +225,15 @@ def publish(name, directory, install):
     if not isinstance(revision, str) or not re.fullmatch(REVISION, revision):
         raise ValueError('invalid upstream revision')
     if previous and previous.startswith(revision + '-'):
-        return revision, None
+        # A reviewed exception or newly selected guide can change at the same upstream revision.
+        selected = COLLECTIONS[name][-1]
+        automatic = AUTOMATIC.get(name, set()).intersection(selected)
+        root = directory / previous
+        if (all((root / skill / 'SKILL.md').is_file() for skill in selected)
+                and not any('disable-model-invocation: true' in
+                            (root / skill / 'SKILL.md').read_text().split('\n---\n', 1)[0].splitlines()
+                            for skill in automatic)):
+            return revision, None
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         source = Path(tmp) / 'source'
         source.mkdir()
@@ -228,14 +254,18 @@ def publish(name, directory, install):
 
 def expose(name, directory, home):
     codex = Path(os.environ.get('CODEX_HOME', home / '.codex'))
-    agents = [codex]
+    claude = Path(os.environ.get('CLAUDE_CONFIG_DIR', home / '.claude'))
     target = directory / 'current'
     if name == 'stageshow':
         target = target / name
-        agents.append(Path(os.environ.get('CLAUDE_CONFIG_DIR', home / '.claude')))
+    links = [(codex / 'skills' / name, target)]
+    if name == 'stageshow':
+        links.append((claude / 'skills' / name, target))
+    for skill in sorted(AUTOMATIC.get(name, ())):
+        if (target / skill / 'SKILL.md').is_file():
+            links.append((claude / 'skills' / f'{name}-{skill}', target / skill))
     collisions = []
-    for agent in agents:
-        link = agent / 'skills' / name
+    for link, target in links:
         link.parent.mkdir(parents=True, exist_ok=True)
         try:
             link.symlink_to(target, target_is_directory=True)
@@ -244,6 +274,42 @@ def expose(name, directory, home):
                 collisions.append(str(link))
     if collisions:
         raise ValueError('preserved unmanaged skill destination: ' + ', '.join(collisions))
+
+
+def skill_options(client):
+    """Ask the installed client for enabled options in the current repository."""
+    if client == 'claude':
+        request = {'type': 'control_request', 'request_id': 'skills', 'request': {'subtype': 'initialize'}}
+        result = subprocess.run(
+            ['claude', '-p', '--input-format', 'stream-json', '--output-format', 'stream-json',
+             '--verbose', '--no-session-persistence', '--strict-mcp-config',
+             '--settings', '{"disableAllHooks":true}'],
+            input=json.dumps(request) + '\n', capture_output=True, text=True, timeout=20, check=True)
+        for line in result.stdout.splitlines():
+            reply = json.loads(line)
+            if reply.get('type') == 'control_response' and reply.get('response', {}).get('request_id') == 'skills':
+                return reply['response']['response']['commands']
+    else:
+        with subprocess.Popen(['timeout', '20s', 'codex', 'app-server'], text=True, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            try:
+                for seq, (method, params) in enumerate([
+                    ('initialize', {'clientInfo': {'name': 'hive-skill-options', 'version': '1'}}),
+                    ('skills/list', {'cwds': [os.getcwd()]}),
+                ]):
+                    proc.stdin.write(json.dumps({'id': seq, 'method': method, 'params': params}) + '\n')
+                    proc.stdin.flush()
+                    for line in proc.stdout:
+                        reply = json.loads(line)
+                        if reply.get('id') == seq:
+                            response = reply['result']
+                            break
+                    else:
+                        raise ValueError('Codex skill discovery ended before a response')
+                return [skill for group in response['data'] for skill in group['skills'] if skill['enabled']]
+            finally:
+                proc.terminate()
+    raise ValueError('Claude did not return its skill and command catalog')
 
 
 def main(home, args):
@@ -293,5 +359,14 @@ if __name__ == '__main__':
     mode.add_argument('--install', action='store_true', help='enroll this home and install pinned skills')
     mode.add_argument('--existing', action='store_true', help='refresh an enrolled library (default)')
     mode.add_argument('--if-due', action='store_true', help='check enrolled libraries once per UTC day')
+    mode.add_argument('--list-options', choices=('codex', 'claude'), help='show skill names and descriptions for this repository')
     os.umask(0o077)
-    raise SystemExit(main(Path.home(), parser.parse_args()))
+    args = parser.parse_args()
+    if args.list_options:
+        try:
+            for option in sorted(skill_options(args.list_options), key=lambda row: row['name']):
+                print(option['name'], ' '.join((option.get('description') or '').split()), sep='\t')
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            sys.exit(f'{args.list_options} discovery failed: {error}')
+    else:
+        raise SystemExit(main(Path.home(), args))
