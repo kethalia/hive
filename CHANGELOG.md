@@ -1,5 +1,13 @@
 # hive-orchestrator
 
+## 2.34.3
+
+### Patch Changes
+
+- 5e8714d: Let agents find manual skills in the installed client catalog and ask before using a relevant one. Automatically review animation changes with Emil’s motion review skill in Codex and Claude. Enable reviewed engineering guides for routine work in both clients.
+- 24502ee: Install the Hive task-start skill for Codex and Claude and use it to select skills before each task.
+- 0e71861: Update the locked cross-spawn dependency to 7.1.2 to address GHSA-ghv9-86vm-4v8m.
+
 ## 2.34.2
 
 ### Patch Changes
