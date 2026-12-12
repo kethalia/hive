@@ -211,6 +211,18 @@ completed. Cleanup skips source changes, untracked files, ignored files outside 
 directories, changed branches or HEADs, locked worktrees, nested repositories, and filesystem mounts.
 It never deletes primary clones, unmanaged worktrees, or committed branches based on age.
 
+For a Codex-created checkout at `~/.codex/worktrees/<task>/<repo>`, verify ownership and run
+`hive-worktree adopt <primary-repo> <task-path>` before working in it. Complete only that task
+once finished. If completion is blocked, report the reason and preserve the checkout.
+
+In the software workspace, check `hive-worktree storage --status` before large builds. At a
+warning, use `hive-worktree storage` to preview idle caches. Below 15 GiB free, the workspace
+automatically reclaims eligible Cargo and Webpack caches idle for 48 hours. Keep deliverables
+outside caches. Do not redirect persistent tool caches into `/tmp`. For redundant intermediate
+captures, use `~/projects/.disposable-evidence/<task>/` and create an empty `.hive-disposable`
+marker only after preserving final evidence elsewhere. Marked directories become eligible
+after seven idle days under storage pressure. Never mark required evidence or user files.
+
 `~/repositories.txt` is seeded only when absent and remains user-owned afterward. Removing an entry
 prevents startup from recreating that clone. Template updates do not append newly configured default
 repositories to an existing manifest; add desired repositories explicitly.

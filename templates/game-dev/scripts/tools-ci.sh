@@ -84,5 +84,9 @@ if [ "$HIVE_WORKSPACE_PROFILE" = "software" ]; then
   chmod 755 "$workspace_helper"
   mv -fT -- "$workspace_helper" "$HOME/.local/bin/hive-workspace"
 fi
+if [ "$HIVE_WORKSPACE_PROFILE" = "software" ]; then
+  python3 -I "$HOME/.local/bin/hive-worktree" storage --repair-links ||
+    printf '[warn] could not restore tool cache directories\n' >&2
+fi
 export GH_TOKEN="${github_token}"
 "$HOME/clone-repositories.sh"

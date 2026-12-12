@@ -126,6 +126,17 @@ resource "coder_agent" "main" {
     timeout      = 1
   }
 
+  dynamic "metadata" {
+    for_each = local.profile.id == "software" ? [1] : []
+    content {
+      display_name = "Home storage pressure"
+      key          = "3_home_pressure"
+      script       = "python3 -I \"$HOME/.local/bin/hive-worktree\" storage --status"
+      interval     = 60
+      timeout      = 5
+    }
+  }
+
   metadata {
     display_name = "CPU Usage (Host)"
     key          = "4_cpu_usage_host"
@@ -237,6 +248,19 @@ resource "coder_script" "official_agent_maintenance" {
     "HIVE_SHARED_SKILLS_PY",
     "exit $status",
   ])
+}
+
+# Run independently of the blocking installer, including on the first start.
+resource "coder_script" "home_storage_maintenance" {
+  count              = local.profile.id == "software" ? 1 : 0
+  agent_id           = coder_agent.main.id
+  display_name       = "Home storage reserve"
+  icon               = "/icon/terminal.svg"
+  cron               = "CRON_TZ=UTC 0 */15 * * * *"
+  run_on_start       = true
+  start_blocks_login = false
+  timeout            = 120
+  script             = "timeout 110s nice -n 15 python3 -I - storage --apply <<'HIVE_STORAGE_PY'\n${file("${path.module}/scripts/worktree-lifecycle.py")}\nHIVE_STORAGE_PY\n"
 }
 
 # Task completion is explicit. Existing/unmanaged or active worktrees are never age-pruned.
