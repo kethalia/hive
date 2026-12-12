@@ -62,6 +62,172 @@ class LifecycleTests(unittest.TestCase):
                       completed_at=1)
         self.manager.save(record)
 
+    def test_explicit_codex_adoption_and_deferred_cleanup(self):
+        path = self.home / ".codex/worktrees/1234/repo"
+        self.git(self.repo, "worktree", "add", "--detach", str(path))
+        self.manager.adopt(self.repo, path)
+        self.assertEqual(self.manager.prune(), [])
+        with patch.object(self.manager, "process_references", return_value=True):
+            self.assertEqual(self.manager.complete(path)["status"], "deferred")
+        self.assertEqual(self.manager.prune()[0]["status"], "removed")
+        self.assertFalse(path.exists())
+        self.assertTrue(self.repo.is_dir())
+
+    def test_arbitrary_codex_paths_cannot_be_adopted(self):
+        path = self.home / ".codex/sessions/1234/repo"
+        self.git(self.repo, "worktree", "add", "--detach", str(path))
+        with self.assertRaises(ValueError):
+            self.manager.adopt(self.repo, path)
+
+    def test_only_cargo_build_directories_are_recognized_as_targets(self):
+        path = self.create()
+        (path / ".gitignore").write_text("target/\n")
+        crate = path / "nested"
+        crate.mkdir()
+        (crate / "Cargo.toml").write_text("[package]\n")
+        self.git(path, "add", ".")
+        self.git(path, "commit", "-m", "test: add nested crate")
+        target = crate / "target"
+        target.mkdir()
+        (target / "notes").write_text("private")
+        with self.assertRaises(ValueError):
+            self.manager.complete(path)
+        (target / ".rustc_info.json").write_text("{}")
+        with self.assertRaises(ValueError):
+            self.manager.complete(path)
+        (target / "notes").unlink()
+        (target / "debug").mkdir()
+        (target / "debug/.cargo-lock").touch()
+        self.assertEqual(self.manager.complete(path)["status"], "removed")
+
+    def add_cache_project(self):
+        (self.repo / ".gitignore").write_text(".next/\ntarget/\n")
+        (self.repo / "Cargo.toml").write_text("[package]\n")
+        (self.repo / "package.json").write_text("{}")
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-m", "test: add manifests")
+        self.manager = module.Storage(self.home)
+
+    def fake_cache(self, root):
+        profile = root / "target/debug"
+        deps = profile / "deps"
+        deps.mkdir(parents=True)
+        (profile.parent / ".rustc_info.json").write_text("{}")
+        (profile / ".cargo-lock").touch()
+        (profile / "finished-binary").write_text("keep")
+        (deps / "libtest-0123456789abcdef.rlib").write_text("compiled")
+        self.age(profile.parent, 3)
+        return deps
+
+    def age(self, path, days):
+        stamp = time.time() - days * 86400
+        for item in [path, *path.rglob("*")]:
+            os.utime(item, (stamp, stamp), follow_symlinks=False)
+
+    def test_storage_preview_and_pressure_preserve_worktrees_and_binaries(self):
+        self.add_cache_project()
+        path = self.create()
+        deps = self.fake_cache(path)
+        webpack = path / ".next/preview/cache/webpack"
+        webpack.mkdir(parents=True)
+        (webpack / "index.pack.gz.old").write_text("pack")
+        self.age(webpack, 3)
+        self.assertEqual(len(self.manager.storage()["candidates"]), 2)
+        with patch.object(module, "RESERVE", 0):
+            self.assertFalse(self.manager.storage(True)["candidates"])
+        self.assertTrue(deps.exists() and webpack.exists())
+        with patch.object(module, "RESERVE", 2**64):
+            self.assertEqual(len(self.manager.storage(True)["candidates"]), 2)
+            self.assertFalse(self.manager.storage(True)["candidates"])
+        self.assertFalse(deps.exists() or webpack.exists())
+        self.assertTrue((deps.parent / "finished-binary").exists())
+        self.assertEqual(self.manager.load(path)["status"], "active")
+
+    def test_storage_preserves_recent_locked_tracked_in_use_and_unknown_data(self):
+        self.add_cache_project()
+        path = self.create()
+        deps = self.fake_cache(path)
+        with patch.object(module, "RESERVE", 2**64):
+            def retained():
+                self.assertFalse(self.manager.storage(True)["candidates"])
+                self.assertTrue(deps.exists())
+
+            with patch.object(self.manager, "process_references", return_value=True):
+                retained()
+            with patch.object(self.manager, "mounted_paths", return_value={deps / "nested"}):
+                retained()
+            self.git(self.repo, "worktree", "lock", str(path))
+            retained()
+            self.git(self.repo, "worktree", "unlock", str(path))
+            next(deps.iterdir()).touch()
+            retained()
+            extra = deps / "notes.zip"
+            extra.write_text("keep")
+            self.age(deps, 3)
+            retained()
+            extra.unlink()
+            extra.symlink_to(path / "Cargo.toml")
+            self.age(deps, 3)
+            retained()
+            extra.unlink()
+            self.age(deps, 3)
+            self.git(path, "add", "-f", str(deps))
+            retained()
+
+    def test_evidence_requires_explicit_marker_and_seven_days(self):
+        self.add_cache_project()
+        root = self.home / "projects/.disposable-evidence"
+        for name in ("marked", "unmarked", "recent"):
+            path = root / name
+            path.mkdir(parents=True)
+            (path / "trace.zip").write_text("evidence")
+            if name != "unmarked":
+                (path / ".hive-disposable").touch()
+            self.age(path, 6 if name == "recent" else 8)
+        with patch.object(module, "RESERVE", 2**64):
+            self.manager.storage(True)
+        self.assertFalse((root / "marked").exists())
+        self.assertTrue((root / "unmarked/trace.zip").exists())
+        self.assertTrue((root / "recent/trace.zip").exists())
+
+    def test_storage_preserves_changed_candidate_after_rename(self):
+        self.add_cache_project()
+        deps = self.fake_cache(self.repo)
+        rename = Path.rename
+
+        def concurrent_writer(path, new):
+            rename(path, new)
+            (new / "new-source.txt").write_text("keep")
+
+        with patch.object(Path, "rename", concurrent_writer), patch.object(module, "RESERVE", 2**64):
+            result = self.manager.storage(True)
+        self.assertEqual(result["skipped"], 1)
+        self.assertEqual(next(deps.parent.rglob("new-source.txt")).read_text(), "keep")
+
+    def test_storage_stops_at_reserve(self):
+        self.add_cache_project()
+        caches = [self.fake_cache(self.repo), self.fake_cache(self.create())]
+        def usage(home):
+            free = 14 if all(d.exists() for d in caches) else 15
+            return module.shutil._ntuple_diskusage(100 * module.GIB, (100 - free) * module.GIB, free * module.GIB)
+        with patch.object(module.shutil, "disk_usage", usage):
+            result = self.manager.storage(True)
+        self.assertEqual(len(result["candidates"]), 1)
+        self.assertIn("Warning", result["after"])
+        self.assertIn("Low", result["before"])
+
+    def test_repair_only_dangling_tool_cache_links_into_tmp(self):
+        cache = self.home / ".cache"
+        (cache / "node").mkdir(parents=True)
+        (cache / "node/corepack").symlink_to(self.home / "old-pod")
+        (cache / "pip").symlink_to(self.home)
+        (cache / "gh").symlink_to("/var/missing-link")
+        self.assertEqual(module.repair_cache_links(self.home), ["node/corepack"])
+        self.assertTrue((cache / "node/corepack").is_dir())
+        self.assertTrue((cache / "node/corepack.hive-old-link").is_symlink())
+        self.assertTrue((cache / "pip").is_symlink() and (cache / "gh").is_symlink())
+        self.assertEqual(module.repair_cache_links(self.home), [])
+
     def test_create_reuses_task_without_copying_dependencies(self):
         path = self.create()
         self.assertEqual(path, self.repo.parent / ".worktrees/repo/task")

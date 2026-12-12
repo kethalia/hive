@@ -89,6 +89,24 @@ test("task worktree lifecycle preserves active work and user-owned bootstrap cho
   assert.match(terraform, /worktree_lifecycle_script_b64\s*=\s*base64encode/);
 });
 
+test("software storage maintenance runs independently at startup and every 15 minutes", () => {
+  const terraform = readFileSync(join(TEMPLATE_ROOT, "main.tf"), "utf8");
+  const block = terraform
+    .split('resource "coder_script" "home_storage_maintenance" {')[1]
+    ?.split("\n}")[0];
+  assert.ok(block);
+  assert.match(block, /local\.profile\.id == "software" \? 1 : 0/);
+  assert.match(block, /cron\s*=\s*"CRON_TZ=UTC 0 \*\/15 \* \* \* \*"/);
+  assert.match(block, /run_on_start\s*=\s*true/);
+  assert.match(block, /start_blocks_login\s*=\s*false/);
+  assert.match(block, /storage --apply/);
+  assert.match(terraform, /storage --status/);
+  assert.match(
+    readFileSync(join(TEMPLATE_ROOT, "scripts/tools-ci.sh"), "utf8"),
+    /storage --repair-links/,
+  );
+});
+
 test("startup Git writers tolerate transient locks but fail on persistent errors", () => {
   const fixture = mkdtempSync(join(tmpdir(), "hive-git-lock-"));
   const config = join(fixture, "gitconfig");

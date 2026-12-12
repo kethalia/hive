@@ -245,8 +245,7 @@ operations. `create <primary> <task> --branch <branch>` reuses a task checkout o
 worktree. `adopt <primary> <existing-task-path>` registers the validated checkout as active without
 changing its files. Re-adoption clears earlier completion markers, including when a checkout was
 recreated manually at the same path. `complete <task-path>` marks a clean task completed and removes
-its checkout when idle;
-`prune` retries cleanup. Completion and adoption are explicit, never inferred from a directory date.
+its checkout when idle. `prune` retries cleanup. Completion and adoption are explicit, never inferred from a directory date.
 
 The software template schedules **Completed task worktree cleanup** daily at 06:55 UTC, separately
 from cache maintenance. It examines at most 200 lifecycle records within an 80-second cooperative
@@ -263,6 +262,39 @@ Recovery names include the commit and avoid existing refs when a task path is re
 recreating a missing checkout replaces its stale lifecycle record with an active record.
 The cleanup never discovers candidates by age or deletes primary/unmanaged checkouts. Existing
 accumulated checkouts therefore need explicit task ownership review and adoption before completion.
+
+The same explicit adoption and completion rules cover registered Codex checkouts at
+`~/.codex/worktrees/<task>/<repo>` when the repository name and primary Git directory match.
+A completed checkout may include an ignored Cargo target beside a tracked manifest with
+compiler metadata and recognized build profiles. Unexpected files at the target root, such as
+packaged releases, still require review.
+
+## Software home storage reserve
+
+The **Home storage pressure** field refreshes every minute. It warns at 80% utilization
+and shows low space below 15 GiB available on the persistent home filesystem.
+`hive-worktree storage --status` shows the same reading. Run `hive-worktree storage`
+to preview candidates. Byte counts include hard links and can exceed actual savings.
+
+The software agent runs **Home storage reserve** on startup without blocking login and
+then every 15 minutes. It runs the equivalent of `hive-worktree storage --apply`, which
+stops once 15 GiB is available. The reserve is a target. If nothing qualifies, the warning
+remains. Each run has an 80-second scan budget and a 110-second outer timeout. The
+maintenance log reports paths, cache sizes and the actual change in available bytes.
+
+- Check primary clones and registered project and Codex worktrees. Skip locked or busy
+  checkouts. Only ignored, untracked Cargo `deps` and `incremental` caches in debug or release
+  profiles and Next.js Webpack packs idle for at least 48 hours qualify. Keep packaged outputs,
+  installed dependencies, source trees, conversation data and existing evidence.
+- Only a task directory under `~/projects/.disposable-evidence/` with a `.hive-disposable`
+  marker qualifies for evidence expiration. Preserve final evidence outside that directory.
+  The marker and all contents must be at least seven days old.
+- The scanner checks open files and working directories, mount points, entry types and
+  modification times. It rechecks the detached directory before deletion. Inspect any
+  reported `.hive-hold-*` directory for concurrent changes before recovering its contents.
+- At startup, the installer restores dangling links into `/tmp` for Corepack, pnpm, node-gyp,
+  TypeScript, uv, GitHub CLI and pip under `~/.cache`. It keeps each original destination
+  as a sibling link ending in `.hive-old-link`. Working links are preserved.
 
 ## Scheduled workspace cache maintenance
 
