@@ -1,5 +1,12 @@
 # hive-orchestrator
 
+## 2.34.4
+
+### Patch Changes
+
+- 0f06fa3: Warn about low home storage and reclaim idle build caches and explicitly disposable evidence in the software workspace.
+- 3d6a886: Release the updated Kubernetes workspace image digests with the bundled Coder templates.
+
 ## 2.34.3
 
 ### Patch Changes
