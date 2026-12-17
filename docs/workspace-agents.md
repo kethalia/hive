@@ -74,7 +74,19 @@ profile's reservation based on observed OOM or scheduling evidence.
 
 ## Completion-based cleanup
 
-From the primary, inspect `coder templates list` and `coder list` before provisioning.
+From the primary, inspect `coder templates list`, `coder list --all` and
+`hive-workspace review` before provisioning. Repeat the inventory and review at handoff.
+Compare UUIDs and report any workspace left behind, its owner and the next action.
+Review lists signed active and completed tasks awaiting cleanup. A retained entry
+requires investigation. A delete request can still fail after submission, so confirm
+the workspace is gone in Coder. Stopped workspaces still reserve disk space.
+
+Agents must use the installed helper for temporary workspaces, including experiments,
+scripts and delegated tasks. Get explicit user approval before each exception and
+record its purpose, owner, template, storage, expiry, cleanup owner and creation
+identity. This agent rule does not revoke the primary's direct Coder permissions.
+An approved exception requires manual tracking and separate retirement authority.
+
 Reuse an appropriate healthy workspace when available. Create a disposable only
 when isolation or required capabilities demand it:
 
@@ -111,7 +123,8 @@ hive-workspace cleanup WORKSPACE_UUID --task browser-check
 ```
 
 The primary's scheduled reaper retries every five minutes while the primary is
-running. It only considers signed receipts explicitly marked complete, stops the
+running. It reports unfinished signed task UUIDs in the scheduled script logs.
+Only a signed receipt explicitly marked complete authorizes cleanup. The helper stops the
 workspace, waits for that exact stop build to succeed, then deletes it. Changed
 identity, evidence, deployment, primary, or build retains the workspace. Old receipts
 without a completion build checkpoint are retained. Reused, manually created,

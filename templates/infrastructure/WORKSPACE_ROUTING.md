@@ -92,6 +92,25 @@ agent starts, Hive clears inherited owner authentication and removes this deploy
 CLI session from the private workspace home. Send workspace-management operations back to
 `ai-dev-k8s`; do not copy its owner credential into a specialist workspace.
 
+### Temporary workspace rules for the primary
+
+- Before provisioning, run `hive-workspace review` and `coder list --all` in the primary. Check
+  unfinished tasks against their UUIDs. Reuse an appropriate workspace when it is safe. If the
+  helper is missing or refuses a request, resolve the issue or request an exception.
+- Every agent-created temporary workspace must use `hive-workspace create` with a specific task ID.
+  This includes tests, previews, validation scripts and work delegated to other agents. Do not
+  use raw Coder commands, the API, another account, a custom template or a second software
+  workspace to bypass the helper.
+- Obtain explicit user approval before each exception. Identify the owner, template, purpose,
+  storage request, expiry, person responsible for retirement and why the helper cannot be used.
+  Record approval and the actual creation identity with the task evidence. An exception stays
+  outside automatic cleanup. Creation approval does not grant deletion authority.
+- Before handing back the task, run `hive-workspace review` and check fresh Coder inventory.
+  Account for every workspace used or created, including failed starts and approved exceptions.
+  Verify deletion by UUID. Report any remaining workspace with its owner, task, reason and next
+  action. A stop or autostop leaves storage allocated. Never mark ongoing work complete to
+  clear a warning. A missing receipt is not evidence that a workspace was deleted.
+
 After a specialist task finishes, preserve its changes and evidence in the primary workspace before
 cleanup. Only `ai-dev-k8s` performs cleanup:
 
@@ -112,8 +131,9 @@ cleanup. Only `ai-dev-k8s` performs cleanup:
   `~/projects`, run `hive-workspace complete <uuid> --task <task> --evidence <file>`.
   Then run `hive-workspace cleanup <uuid> --task <task>`. If it reports `stopping`, wait for the stop
   to succeed and rerun cleanup to request deletion. The primary also runs `hive-workspace reap`
-  every five minutes, retrying only completed receipts. Any new build after completion (except
-  the stop requested by this helper) retains the workspace for review. It refuses receipts not marked complete,
+  every five minutes, flagging unfinished task UUIDs and retrying only completed receipts.
+  A new build after completion retains the workspace for review unless the helper requested
+  that stop. It refuses receipts not marked complete,
   missing/altered receipts, changed evidence, identity mismatches, and pending/failed builds;
   deletion requires a stopped build.
   A workspace created outside this wrapper is unmanaged and must be retained for explicit review;

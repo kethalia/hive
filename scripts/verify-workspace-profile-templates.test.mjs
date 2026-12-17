@@ -474,6 +474,10 @@ test("every profile receives the same workspace routing and interactive handoff 
 test("specialist cleanup authority comes from primary creation evidence", () => {
   const routing = readTemplateFile("ai-dev-k8s", "WORKSPACE_ROUTING.md");
 
+  assert.match(routing, /Every agent-created temporary workspace must use `hive-workspace create`/);
+  assert.match(routing, /Obtain explicit user approval before each exception/);
+  assert.match(routing, /Before handing back the task, run `hive-workspace review`/);
+  assert.match(routing, /Verify deletion by UUID/);
   assert.match(routing, /Before handing off a newly created disposable workspace/);
   assert.match(routing, /primary workspace's own creation action/);
   assert.match(

@@ -137,6 +137,8 @@ class Workspaces:
         return workspace
 
     def create(self, task, name, template, parameters, ttl_minutes=120):
+        if not task.strip():
+            raise ValueError("A disposable workspace needs a task identifier")
         if not 15 <= ttl_minutes <= 1440:
             raise ValueError("Disposable autostop must be between 15 and 1440 minutes")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,30}[A-Za-z0-9]|[A-Za-z0-9]", name):
@@ -213,14 +215,30 @@ class Workspaces:
         self.save(record)
         return {"id": record["id"], "status": "deleting"}
 
+    def review(self):
+        """Show unfinished local receipts without contacting Coder or changing their state."""
+        return self._scan(cleanup=False)
+
     def reap(self):
+        return self._scan(cleanup=True)
+
+    def _scan(self, *, cleanup):
         results = []
         for path in sorted(self.state.glob("*.json")):
             try:
                 self.private(path)
                 task = json.loads(path.read_text())["record"]["task"]
                 record = self.load(identifier(path.stem), task)
-                if record["status"] == "complete":
+                if record["status"] == "deleting":
+                    continue
+                if record["status"] not in {"active", "complete"}:
+                    raise ValueError("Unrecognized receipt state")
+                if not cleanup:
+                    results.append({k: record[k] for k in ("id", "name", "task", "status")})
+                elif record["status"] == "active":
+                    # Scheduled logs need only the ID. An unfinished task never authorizes a stop.
+                    results.append({"id": record["id"], "status": "unfinished"})
+                else:
                     results.append(self.cleanup(record["id"], task))
             except (OSError, ValueError, KeyError, TypeError) as error:
                 # A broken receipt must not prevent cleanup of other completed
@@ -238,6 +256,7 @@ def main():
     create.add_argument("--template", required=True, help="specialist template UUID")
     create.add_argument("--parameter", action="append", default=[], help="name=value")
     create.add_argument("--ttl-minutes", type=int, default=120, help="autostop deadline; active Coder connections extend it (default: 120)")
+    commands.add_parser("review", help="list signed tasks awaiting completion or cleanup")
     commands.add_parser("reap", help="retry cleanup of signed, completed disposable tasks")
     for action in ("complete", "cleanup"):
         command = commands.add_parser(action)
@@ -261,6 +280,8 @@ def main():
                 result = workspaces.create(args.task, args.name, args.template, parameters, args.ttl_minutes)
             elif args.command == "complete":
                 result = workspaces.complete(args.workspace, args.task, args.evidence)
+            elif args.command == "review":
+                result = workspaces.review()
             elif args.command == "reap":
                 result = workspaces.reap()
             else:

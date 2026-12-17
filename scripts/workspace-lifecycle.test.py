@@ -99,11 +99,43 @@ class LifecycleTests(unittest.TestCase):
                     self.manager.create("task-2", "helper", TEMPLATE, [], ttl)
             self.assertEqual(self.api.calls, [])
 
-    def test_reaper_skips_active_tasks_and_retries_only_its_stop_build(self):
+    def test_review_reports_active_and_pending_tasks_without_cleanup(self):
+        with self.manager.lock():
+            self.create()
+            for status in ("active", "complete"):
+                if status == "complete":
+                    self.manager.complete(WORKSPACE, "task-1", self.evidence)
+                self.api.calls.clear()
+                self.assertEqual(self.manager.review(), [
+                    {"id": WORKSPACE, "name": "test-disposable", "task": "task-1", "status": status}
+                ])
+                self.assertEqual(self.api.calls, [])
+                self.assertEqual(self.manager.load(WORKSPACE, "task-1")["status"], status)
+            self.api.workspace["latest_build"]["status"] = "stopped"
+            self.manager.cleanup(WORKSPACE, "task-1")
+            self.assertEqual(self.manager.review(), [])
+
+    def test_review_does_not_trust_invalid_receipts(self):
+        with self.manager.lock():
+            self.create()
+            path = self.manager.state / (WORKSPACE + ".json")
+            path.write_text(path.read_text().replace("task-1", "untrusted"))
+            self.api.calls.clear()
+            results = self.manager.review()
+            self.assertEqual(results[0]["status"], "retained")
+            self.assertNotIn("untrusted", str(results))
+            self.assertEqual(self.api.calls, [])
+
+    def test_blank_task_cannot_create_a_workspace(self):
+        with self.manager.lock(), self.assertRaises(ValueError):
+            self.manager.create("  ", "unnamed", TEMPLATE, [])
+        self.assertEqual(self.api.calls, [])
+
+    def test_reaper_flags_active_tasks_and_retries_only_its_stop_build(self):
         with self.manager.lock():
             self.create()
             self.api.calls.clear()
-            self.assertEqual(self.manager.reap(), [])
+            self.assertEqual(self.manager.reap(), [{"id": WORKSPACE, "status": "unfinished"}])
             self.assertEqual(self.api.calls, [])
             self.manager.complete(WORKSPACE, "task-1", self.evidence)
             self.assertEqual(self.manager.reap()[0]["status"], "stopping")
