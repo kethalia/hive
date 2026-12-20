@@ -290,9 +290,15 @@ function verifyPodSecurity() {
   assert.doesNotMatch(terraform, /ignore_changes\s*=\s*all/);
   assert.deepEqual(
     [...terraform.matchAll(/data "coder_parameter" "([^"]+)"/g)].map((match) => match[1]),
-    ["agent_toolkit", "enable_opencode"],
-    "Only the shared toolkit and OpenCode are selectable software defaults",
+    ["agent_toolkit", "enable_opencode", "home_gib"],
+    "Home sizing is conditional on the specialist profile",
   );
+  assert.match(
+    terraform,
+    /data "coder_parameter" "home_gib" \{\s+count\s+= length\(local\.home_options\) > 0 \? 1 : 0[\s\S]*?mutable\s+= false/,
+  );
+  assert.match(terraform, /storage = local\.home_storage/);
+  assert.match(terraform, /key\s+= "home_disk"\s+value = local\.home_storage/);
   const toolkit = terraform.match(/data "coder_parameter" "agent_toolkit" \{([\s\S]*?)\n\}/)?.[1];
   assert.ok(toolkit);
   assert.match(toolkit, /type\s*=\s*"bool"/);
@@ -300,7 +306,7 @@ function verifyPodSecurity() {
   assert.match(toolkit, /mutable\s*=\s*false/);
   assert.doesNotMatch(terraform, /variable "/);
   assert.doesNotMatch(terraform, /module "dotfiles"/);
-  assert.match(terraform, /storage\s*=\s*local\.profile\.resources\.storage/);
+  assert.match(terraform, /home_storage\s*=.*: local\.profile\.resources\.storage/);
   assert.match(terraform, /name\s*=\s*"USER"[\s\S]*?value\s*=\s*"coder"/);
   assert.match(terraform, /name\s*=\s*"HOME"[\s\S]*?value\s*=\s*"\/home\/coder"/);
   assert.match(terraform, /image\s*=\s*local\.profile\.image/);

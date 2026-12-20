@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import stat
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,6 +22,10 @@ import uuid
 
 
 SPECIALISTS = {"browser-testing", "game-dev", "electronics", "infrastructure"}
+DISPOSABLE_GIB = {"infrastructure": 6, "browser-testing": 8}
+FIXED_GIB = {"game-dev": 150, "electronics": 100}
+CAPACITY_URL = "http://hive-capacity.storage-maintenance.svc.cluster.local:8001/v1/capacity"
+GIB = 1024 ** 3
 IDENTITY = ("id", "owner_id", "template_id", "created_at")
 
 
@@ -39,6 +44,65 @@ def evidence_digest(path):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
         raise ValueError("Coder redirects are not permitted")
+
+
+class CapacityError(ValueError):
+    """Only locally generated messages with no response bodies or credentials."""
+
+
+def read_capacity():
+    # Never use the authenticated Coder client or an environment proxy here.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open(CAPACITY_URL, timeout=10) as response:
+        return json.loads(response.read(4096))
+
+
+def require_capacity(requested):
+    try:
+        data = read_capacity()
+        if (not isinstance(data, dict) or
+                any(type(data.get(k)) is not int for k in ("version", "checkedAt", "reserveGiB", "availableBytes")) or
+                data["version"] != 1 or data["reserveGiB"] < 75 or data["availableBytes"] < 0 or
+                not -2 <= time.time() - data["checkedAt"] <= 15):
+            raise ValueError("Invalid budget")
+    except (OSError, ValueError) as error:
+        raise CapacityError("Live Longhorn capacity unavailable or stale. Retry after storage recovers.") from error
+    available = data["availableBytes"] // GIB
+    if available < requested:
+        raise CapacityError(f"Need {requested} GiB. Longhorn allows {available} GiB after the "
+                            f"{data['reserveGiB']} GiB recovery reserve. Wait for task cleanup.")
+
+
+def creation_plan(api, spec, parameters, home_gib):
+    profile = spec["name"]
+    version = identifier(spec["active_version_id"])
+    params = {p["name"]: p["value"] for p in parameters}
+    if len(params) != len(parameters) or any(k.strip().lower() == "home_gib" for k in params):
+        raise ValueError("Duplicate or reserved parameter")
+    if profile in DISPOSABLE_GIB:
+        minimum = DISPOSABLE_GIB[profile]
+        size = minimum if home_gib is None else home_gib
+        schema = api.request("GET", "/templateversions/" + version + "/rich-parameters")
+        field = next((p for p in schema if p["name"] == "home_gib"), None)
+        if (not field or field.get("mutable") is not False or field.get("type") != "string" or
+                size < minimum or str(size) not in {o["value"] for o in field["options"]}):
+            raise CapacityError("Template does not support this immutable home size. Check its active version.")
+        params["home_gib"] = str(size)
+    else:
+        if home_gib is not None:
+            raise CapacityError("Only browser and infrastructure homes support --home-gib.")
+        size = FIXED_GIB[profile]
+    docker = params.get("workspace_docker", "false")
+    if docker not in ("true", "false") or (docker == "true" and profile != "infrastructure"):
+        raise ValueError("Invalid Docker selection")
+    # The primary lock serializes submissions. Coder creates the PVC asynchronously.
+    # Wait for the previous provisioning build to land before reading Longhorn.
+    for status in ("pending", "starting"):
+        builds = api.request("GET", "/workspaces?q=status%3A" + status + "&limit=1")
+        if builds.get("count") != 0:
+            raise CapacityError("Another workspace is provisioning. Retry after it finishes starting.")
+    require_capacity(size + (20 if docker == "true" else 0))
+    return version, [{"name": k, "value": v} for k, v in params.items()]
 
 
 class Coder:
@@ -136,7 +200,7 @@ class Workspaces:
             raise ValueError("Coder workspace identity changed; retaining workspace")
         return workspace
 
-    def create(self, task, name, template, parameters, ttl_minutes=120):
+    def create(self, task, name, template, parameters, ttl_minutes=120, home_gib=None):
         if not 15 <= ttl_minutes <= 1440:
             raise ValueError("Disposable autostop must be between 15 and 1440 minutes")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,30}[A-Za-z0-9]|[A-Za-z0-9]", name):
@@ -146,8 +210,9 @@ class Workspaces:
         if spec.get("id") != template or spec.get("name") not in SPECIALISTS:
             raise ValueError("Only specialist templates can create disposables")
         owner = self.api.request("GET", "/users/me")["id"]
+        version, parameters = creation_plan(self.api, spec, parameters, home_gib)
         workspace = self.api.request("POST", "/users/me/workspaces", {
-            "name": name, "template_id": template, "rich_parameter_values": parameters,
+            "name": name, "template_version_id": version, "rich_parameter_values": parameters,
             "automatic_updates": "never", "ttl_ms": ttl_minutes * 60_000,
         })
         if workspace.get("owner_id") != owner or workspace.get("template_id") != template:
@@ -237,6 +302,7 @@ def main():
     create.add_argument("--name", required=True)
     create.add_argument("--template", required=True, help="specialist template UUID")
     create.add_argument("--parameter", action="append", default=[], help="name=value")
+    create.add_argument("--home-gib", type=int, help="explicit larger home for heavy tasks (infrastructure 6, browser 8 by default)")
     create.add_argument("--ttl-minutes", type=int, default=120, help="autostop deadline; active Coder connections extend it (default: 120)")
     commands.add_parser("reap", help="retry cleanup of signed, completed disposable tasks")
     for action in ("complete", "cleanup"):
@@ -258,7 +324,7 @@ def main():
                     if not name or not separator:
                         raise ValueError("Use --parameter name=value")
                     parameters.append({"name": name, "value": value})
-                result = workspaces.create(args.task, args.name, args.template, parameters, args.ttl_minutes)
+                result = workspaces.create(args.task, args.name, args.template, parameters, args.ttl_minutes, args.home_gib)
             elif args.command == "complete":
                 result = workspaces.complete(args.workspace, args.task, args.evidence)
             elif args.command == "reap":
@@ -266,6 +332,8 @@ def main():
             else:
                 result = workspaces.cleanup(args.workspace, args.task)
         print(json.dumps(result, indent=2))
+    except CapacityError as error:
+        parser.exit(1, "Workspace creation refused: " + str(error) + "\n")
     except (OSError, ValueError, KeyError, TypeError) as error:
         # Do not print API bodies, headers, URLs, or credentials.
         parser.exit(1, "Workspace operation refused: " + type(error).__name__ + "\n")
