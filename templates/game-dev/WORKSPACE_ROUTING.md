@@ -95,6 +95,12 @@ CLI session from the private workspace home. Send workspace-management operation
 After a specialist task finishes, preserve its changes and evidence in the primary workspace before
 cleanup. Only `ai-dev-k8s` performs cleanup:
 
+- Disposable Infrastructure homes default to 6 GiB and Browser Testing homes to 8 GiB.
+  For large builds, dependency trees, traces or long-running previews, explicitly request
+  more space at creation with `--home-gib`. For example, use `--home-gib 24` for a preview
+  expected to use 18 GiB. Keep evidence in the primary. Wait for each build to start before
+  creating another workspace. If the live Longhorn check refuses a request, wait for capacity
+  or address the reported error. Never bypass it with a raw Coder create.
 - Use the installed `hive-workspace` wrapper for the automatic disposable lifecycle. Its `create`
   command creates the workspace through Coder and saves an HMAC-signed receipt in the primary's
   private `~/.local/state/hive/workspaces` directory. New disposables get a two-hour autostop

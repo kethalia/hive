@@ -14,6 +14,7 @@ spec = importlib.util.spec_from_file_location("workspace_lifecycle", SOURCE)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 PRIMARY, WORKSPACE, OWNER, TEMPLATE, BUILD = [str(uuid.uuid4()) for _ in range(5)]
+VERSION = str(uuid.uuid4())
 
 
 class FakeCoder:
@@ -25,13 +26,20 @@ class FakeCoder:
                           "name": "test-disposable", "created_at": "2026-10-14T17:00:00Z",
                           "latest_build": {"id": BUILD, "status": "running"}}
         self.template_name = "browser-testing"
+        self.busy = None
+        self.sizes = ["6", "8", "16", "20", "24", "50", "75"]
         self.replacement = None
         self.reads = 0
 
     def request(self, method, path, body=None):
         self.calls.append((method, path, body))
         if path == "/templates/" + TEMPLATE:
-            return {"id": TEMPLATE, "name": self.template_name}
+            return {"id": TEMPLATE, "name": self.template_name, "active_version_id": VERSION}
+        if path == "/templateversions/" + VERSION + "/rich-parameters":
+            return [{"name": "home_gib", "type": "string", "mutable": False,
+                     "options": [{"value": v} for v in self.sizes]}]
+        if path.startswith("/workspaces?q=status%3A"):
+            return {"count": int(self.busy is not None and self.busy in path)}
         if path == "/users/me":
             return {"id": OWNER}
         if path == "/users/me/workspaces":
@@ -57,6 +65,11 @@ class LifecycleTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.home = Path(self.temporary.name)
         self.api = FakeCoder()
+        self.budget = dict(version=1, reserveGiB=75, availableBytes=22 * module.GIB,
+                           checkedAt=int(module.time.time()))
+        reader = patch.object(module, "read_capacity", return_value=self.budget)
+        self.read = reader.start()
+        self.addCleanup(reader.stop)
         self.manager = module.Workspaces(self.home, self.api, PRIMARY)
         self.evidence = self.home / "projects/owner/repo/evidence.txt"
         self.evidence.parent.mkdir(parents=True)
@@ -64,6 +77,75 @@ class LifecycleTests(unittest.TestCase):
 
     def create(self):
         return self.manager.create("task-1", "test-disposable", TEMPLATE, [])
+
+    def test_browser_default_pins_verified_template_and_uses_exact_capacity(self):
+        self.budget["availableBytes"] = 8 * module.GIB
+        with self.manager.lock():
+            self.create()
+        body = self.api.mutations()[0][2]
+        self.assertEqual(body["template_version_id"], VERSION)
+        self.assertNotIn("template_id", body)
+        self.assertEqual(body["rich_parameter_values"], [{"name": "home_gib", "value": "8"}])
+
+    def test_infrastructure_includes_docker_and_never_rounds_up(self):
+        self.api.template_name = "infrastructure"
+        params = [{"name": "workspace_docker", "value": "true"}]
+        with self.manager.lock():
+            self.budget["availableBytes"] = 26 * module.GIB - 1
+            with self.assertRaises(module.CapacityError):
+                self.manager.create("task", "infra", TEMPLATE, params)
+            self.assertEqual(self.api.mutations(), [])
+            self.budget["availableBytes"] += 1
+            self.manager.create("task", "infra", TEMPLATE, params)
+        self.assertEqual(self.api.mutations()[0][2]["rich_parameter_values"],
+                         params + [{"name": "home_gib", "value": "6"}])
+
+    def test_heavy_work_requires_an_explicit_supported_size_and_budget(self):
+        with self.manager.lock():
+            for size in (0, 6, 9, 24):
+                with self.assertRaises(module.CapacityError):
+                    self.manager.create("task", "heavy", TEMPLATE, [], home_gib=size)
+            with self.assertRaises(ValueError):
+                self.manager.create("task", "heavy", TEMPLATE, [{"name":"home_gib", "value":"50"}])
+            self.assertEqual(self.api.mutations(), [])
+            self.manager.create("task", "heavy", TEMPLATE, [], home_gib=20)
+            self.assertEqual(self.api.mutations()[0][2]["rich_parameter_values"][0]["value"], "20")
+
+    def test_stale_malformed_or_unavailable_budget_never_posts(self):
+        with self.manager.lock():
+            for invalid in [None, {}, {"reserveGiB": 74}, {"version": 2}, {"checkedAt": 0},
+                            {"checkedAt": int(module.time.time()) + 60}, {"availableBytes": True},
+                            {"availableBytes": float("inf")}, {"availableBytes": -1}]:
+                self.read.return_value = dict(self.budget, **invalid) if invalid else invalid
+                with self.assertRaises(module.CapacityError):
+                    self.create()
+            self.read.side_effect = TimeoutError()
+            with self.assertRaises(module.CapacityError):
+                self.create()
+        self.assertEqual(self.api.mutations(), [])
+
+    def test_pending_or_starting_build_and_legacy_template_block_creation(self):
+        with self.manager.lock():
+            for self.api.busy in ("pending", "starting"):
+                with self.assertRaises(module.CapacityError):
+                    self.create()
+            self.api.busy = None
+            self.api.sizes.clear()
+            with self.assertRaises(module.CapacityError):
+                self.create()
+        self.assertEqual(self.api.mutations(), [])
+        self.read.assert_not_called()
+
+    def test_fixed_profiles_are_checked_and_retirement_works_during_outage(self):
+        with self.manager.lock():
+            for self.api.template_name in ("game-dev", "electronics"):
+                with self.assertRaises(module.CapacityError):
+                    self.create()
+            self.api.template_name = "browser-testing"
+            self.create()
+            self.read.side_effect = TimeoutError()
+            self.manager.complete(WORKSPACE, "task-1", self.evidence)
+            self.assertEqual(self.manager.cleanup(WORKSPACE, "task-1")["status"], "stopping")
 
     def completed(self):
         self.create()

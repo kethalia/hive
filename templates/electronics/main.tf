@@ -45,6 +45,32 @@ data "coder_parameter" "enable_opencode" {
   mutable      = true
 }
 
+data "coder_parameter" "home_gib" {
+  count        = length(local.home_options) > 0 ? 1 : 0
+  name         = "home_gib"
+  display_name = "Home capacity in GiB"
+  description  = "Fixed at creation. Keep the profile default for persistent workspaces. Hive selects smaller homes for disposable tasks."
+  type         = "string"
+  default      = trimsuffix(local.profile.resources.storage, "Gi")
+  mutable      = false
+
+  dynamic "option" {
+    for_each = local.home_options
+    content {
+      name  = "${option.value} GiB"
+      value = tostring(option.value)
+    }
+  }
+}
+
+locals {
+  home_options = lookup({
+    infrastructure = [6, 8, 12, 16, 20, 24, 32, 50, 75]
+    browser        = [8, 12, 16, 20, 24, 32, 50]
+  }, local.profile.id, [])
+  home_storage = length(local.home_options) > 0 ? "${data.coder_parameter.home_gib[0].value}Gi" : local.profile.resources.storage
+}
+
 locals {
   profile                      = jsondecode(file("${path.module}/profile.json"))
   workspace_hostname_candidate = trim(substr(replace(lower(data.coder_workspace.me.name), "/[^a-z0-9-]/", "-"), 0, 63), "-")
@@ -630,7 +656,7 @@ resource "kubernetes_persistent_volume_claim_v1" "home" {
 
     resources {
       requests = {
-        storage = local.profile.resources.storage
+        storage = local.home_storage
       }
     }
   }
@@ -916,6 +942,6 @@ resource "coder_metadata" "workspace" {
 
   item {
     key   = "home_disk"
-    value = local.profile.resources.storage
+    value = local.home_storage
   }
 }

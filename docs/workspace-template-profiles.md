@@ -75,6 +75,37 @@ On every workspace start, Hive refreshes the template-managed global agent conte
 their repositories and layer on top of that workspace context. If an agent configuration directory
 is itself a symlink, Hive warns and preserves it instead of writing through to the linked target.
 
+## Disposable home capacity
+
+The software workspace's installed `hive-workspace create` selects 6 GiB for
+Infrastructure or 8 GiB for Browser Testing. Ordinary creation still defaults to
+75 and 50 GiB respectively. The size is immutable and existing homes keep their
+requests. Game and Electronics retain their fixed 150 and 100 GiB profiles.
+
+Use `--home-gib` for large checkouts, builds or long-running previews. Both
+profiles offer 8, 12, 16, 20, 24, 32 and 50 GiB. Infrastructure also offers
+6 and 75 GiB. Choose a size that leaves room for build outputs and evidence.
+An Infrastructure Docker engine adds another 20 GiB to the capacity check.
+
+The helper pins the checked Coder version, checks for pending and starting
+builds under its existing primary lock and reads the live Longhorn budget
+immediately before submitting a create. The budget preserves at least 75 GiB
+on each surviving node after a failure and checks for two eligible disks.
+This is a preflight check. Other provisioners can allocate storage concurrently.
+When capacity is unavailable, wait for the other builds or task cleanup.
+An unavailable or stale response blocks creation. Cleanup and existing
+workspaces do not depend on the endpoint.
+
+For rollout, configure the primary UUID and enable the restricted
+`hive-capacity` Service in the storage-maintenance Argo application. Verify
+the primary can read `/v1/capacity` on port 8001 and other workspaces cannot.
+Activate the specialist versions before the software version. Update the
+primary on its next planned restart to install the helper. Leave existing
+workspaces pinned. For rollback, pause new creates and revert the software
+template first. Keep versions with the size parameter available for homes
+created on those versions. Never downgrade a small home to a template that
+assumes a full-size claim.
+
 ## Specialist workspace cleanup
 
 The primary software workspace records each specialist's identity before handing off work:
