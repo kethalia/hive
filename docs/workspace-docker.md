@@ -8,7 +8,7 @@ do not expose this parameter.
 ## Execution boundary
 
 The Coder agent stays in the regular Kubernetes runtime, as UID 1000, with all
-capabilities dropped, privilege escalation disabled and `hive-codex-v1` enforced.
+capabilities dropped, privilege escalation disabled and `hive-codex-v2` enforced.
 Only a separate, credential-free Docker engine pod runs in `sysbox-runc` with
 `hostUsers:false`. The engine's AppArmor/seccomp relaxation does not apply to the
 agent. There are no host mounts, host namespaces, host Docker socket, Kubernetes

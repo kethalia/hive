@@ -16,7 +16,7 @@ import socket
 import subprocess
 import tempfile
 
-APPARMOR_PROFILE = "hive-codex-v1 (enforce)"
+APPARMOR_PROFILE = "hive-codex-v2 (enforce)"
 CAPABILITY_FIELDS = ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")
 ESCAPE_WRITES = ("outside-write", "symlink-write", "outside-create", "symlink-create")
 

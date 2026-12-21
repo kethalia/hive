@@ -28,7 +28,7 @@ def main():
         parser.error('revision must be 1–20 alphanumeric characters')
     assert os.getuid() == 1000, 'Run as the workspace owner'
     assert os.environ.get('DOCKER_HOST') == 'unix:///run/hive-docker/docker.sock'
-    assert Path('/proc/self/attr/current').read_text().strip() == 'hive-codex-v1 (enforce)'
+    assert Path('/proc/self/attr/current').read_text().strip() == 'hive-codex-v2 (enforce)'
     fields = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
     assert fields['NoNewPrivs'].strip() == '1'
     assert all(fields[key].strip() == '0000000000000000' for key in ['CapInh','CapPrm','CapEff','CapBnd','CapAmb'])
