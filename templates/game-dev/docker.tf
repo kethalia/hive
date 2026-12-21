@@ -1,5 +1,5 @@
 # The engine alone uses Sysbox. The Coder agent stays in its existing non-root,
-# capability-free pod with hive-codex-v1 enforced; never move it into Sysbox.
+# capability-free pod with hive-codex-v2 enforced; never move it into Sysbox.
 data "coder_parameter" "workspace_docker" {
   count        = contains(["software", "infrastructure"], local.profile.id) ? 1 : 0
   name         = "workspace_docker"

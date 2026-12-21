@@ -175,6 +175,7 @@ test("profile configuration defines exact image, resources, and runtime capabili
   for (const expected of profiles) {
     const profile = JSON.parse(readTemplateFile(expected.template, "profile.json"));
     assert.equal(profile.id, expected.id);
+    assert.equal(profile.codex_sandbox_apparmor_profile, "hive-codex-v2");
     if (expected.rolloutFromImageVariant && profile.pending_image_variant !== undefined) {
       assert.equal(profile.image_variant, expected.rolloutFromImageVariant);
       assert.equal(profile.pending_image_variant, expected.imageVariant);

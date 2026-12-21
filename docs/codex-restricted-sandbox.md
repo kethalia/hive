@@ -1,40 +1,31 @@
 # Codex restricted sandbox rollout
 
-The Kubernetes mount failure is fixed in the dedicated Infrastructure canary.
-On 2026-10-06, `daniel/codex-sandbox-infra` ran under `hive-codex-v1 (enforce)`:
-an authenticated App Server turn executed a command, read its allowed fixture,
+## Shared v2 policy
+
+All five templates require the node selector
+`hive.kethalia.com/codex-sandbox=hive-codex-v2` and apply
+`localhost/hive-codex-v2` to the `dev` container. The `seed-home` init
+container keeps its defaults. The workspace remains non-root, drops all
+capabilities and disallows privilege escalation.
+
+The [node policy](https://github.com/kethalia/k8s-cluster/tree/main/infrastructure/codex-sandbox)
+lets the Codex filesystem helper remount the temporary root read-only during
+thread startup. Writable remounts remain limited to descendants. The policy
+revision is independent of the CLI version. The reviewed v2 SHA-256 is
+`48c708e71461bbae761141b638b1e8e9edd8f7c730ef36da301bf275d5eb2ea8`.
+
+Before publishing these templates, follow the node rollout guide and verify
+both consumers of the shared policy. An old v1 label cannot schedule a v2
+workspace. Keep capacity for old template versions during migration.
+Never restart the primary workspace without explicit user authorization.
+
+## Historical v1 evidence
+
+On 2026-10-06, `daniel/codex-sandbox-infra` ran under `hive-codex-v1 (enforce)`.
+An authenticated App Server turn executed a command, read its allowed fixture
 and was denied access to an outside fixture. After a full Coder stop/start,
-the same thread resumed and repeated that result. Read-only and scoped-write
-Linux checks also passed before and after the restart.
-
-This change opts the five Hive workspace profiles into that policy and replaces
-the original diagnostic with the stricter verifier reviewed in
-[k8s-cluster #368](https://github.com/kethalia/k8s-cluster/pull/368).
-The global templates and existing workspace builds are not changed by this PR.
-Promote templates after review; existing workspaces require an update/restart.
-Do not restart the primary workspace without explicit user authorization.
-
-## Root cause and deployed prerequisite
-
-The container runtime's default AppArmor profile denied the mount operations
-used by Codex's nested bubblewrap sandbox (`Failed to make / slave: Permission
-denied`). The versioned node policy permits the required mount operations while
-retaining the container boundary. Workspace containers remain non-root, drop
-all capabilities and prohibit privilege escalation. Runtime defaults are unchanged.
-
-The installed node policy is managed in
-[`k8s-cluster/infrastructure/codex-sandbox`](https://github.com/kethalia/k8s-cluster/tree/main/infrastructure/codex-sandbox).
-Its SHA-256 is
-`3f62a08d4b694def82c75d419cb68ce2c2a1a2fb402a932421944291da30ba29`.
-The reviewed installer loads it and persists `/etc/apparmor.d/hive-codex-v1`
-for the enabled AppArmor boot service. All three nodes (`k3s-01`, `k3s-02`, `k3s-03`) passed the read-only and scoped-write checks. Only validated nodes receive
-`hive.kethalia.com/codex-sandbox=hive-codex-v1`.
-
-Hive requires that node label and assigns `localhost/hive-codex-v1` to `dev`.
-The `seed-home` init container retains its defaults. A missing label prevents
-scheduling; a missing node policy prevents startup rather than falling back.
-
-## Acceptance evidence
+the same thread resumed and repeated that result. These results belong to
+v1 and cannot establish v2 readiness.
 
 The Infrastructure canary used the non-active template version
 `sandbox-canary-20261006` and node `k3s-03`. After restart, pod UID was
@@ -101,17 +92,16 @@ app has a 240-second limit and runs on demand.
 
 ## Promotion and rollback
 
-After this PR is reviewed and merged, publish the updated template scaffolds,
-then update/restart one workspace at a time and repeat its diagnostic. Retain
-homes and PVCs. Desktop and application-specific smoke checks remain separate
-from the Linux boundary checks; those profiles were not restarted by this task.
+After node validation, publish a non-active Infrastructure template and
+test a disposable canary through restart and restricted thread resume.
+Verify both diagnostics before promoting the remaining templates. Update
+one workspace at a time and preserve homes and PVCs. Keep desktop and
+application checks separate from the Linux isolation probes.
 
-To roll back, stop restricted turns, restore the preceding template version,
-and update/restart the affected workspace. This restores the original
-fail-closed sandbox startup error; never compensate with unrestricted mode.
-Remove a node's readiness label before retiring its policy, and unload/remove
-the policy only after no running container references it. Keep the reusable
-Infrastructure canary and its PVC; stop it when idle.
+For rollback, pause new starts, confirm v1 capacity and restore the
+previous template. Restart only affected canaries. Coordinate label changes
+with all users of the shared policy. Keep each profile loaded until all
+dependent containers and rollback versions have retired.
 
 ## Missing bubblewrap startup warning
 

@@ -47,7 +47,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_unsafe_or_missing_outer_context_never_runs_probes(self):
         contexts = [(profile, SAFE_STATUS) for profile in (
-            "unconfined", "hive-codex-v1 (complain)", "other (enforce)", "unavailable", "")]
+            "unconfined", "hive-codex-v1 (enforce)", "hive-codex-v2 (complain)", "other (enforce)", "unavailable", "")]
         contexts += [(readiness.APPARMOR_PROFILE, status) for status in (
             "", "unavailable", SAFE_STATUS.replace("NoNewPrivs:\t1", "NoNewPrivs:\t0"),
             SAFE_STATUS.replace("NoNewPrivs:\t1", ""),
@@ -71,11 +71,15 @@ class EvidenceTests(unittest.TestCase):
                     self.assertNotIn("results", report)
                     run.assert_not_called()
 
-    def test_recorded_canary_has_required_outer_context(self):
-        for filename in ("before-read.json", "after-read.json", "after-write.json"):
+    def test_historical_canary_requires_revalidation_on_v2(self):
+        for filename in ("before-read.json", "before-write.json", "after-read.json", "after-write.json"):
             evidence = json.loads((Path(__file__).resolve().parents[1] / "docs/checks/codex-sandbox/rollout" / filename).read_text())
+            self.assertEqual(evidence["apparmor"], "hive-codex-v1 (enforce)")
             self.assertEqual(readiness.outer_security_blockers(
-                evidence["apparmor"], evidence["processSecurity"]), [])
+                evidence["apparmor"], evidence["processSecurity"]),
+                ["expected AppArmor profile: hive-codex-v2 (enforce)"])
+            self.assertEqual(readiness.outer_security_blockers(
+                "hive-codex-v2 (enforce)", evidence["processSecurity"]), [])
 
     def test_startup_failure_is_not_denial_even_with_a_forged_marker(self):
         result = completed("outside", "error", errno.EACCES)
