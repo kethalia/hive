@@ -40,7 +40,12 @@ catalog and tell the owner what a candidate would add.
 
 New homes get the template-approved Matt Pocock, Emil Kowalski, Cursor pstack and Benji Taylor
 Stageshow collections when the default **Shared skills and REA artifact tools** creation setting
-is enabled. Each collection is available across repos. Use the connected `rea-artifacts` tools
+is enabled. This setting also includes Blender and Unreal Engine skills. For game skills, the
+template approves only the selections and revisions in `hive-shared-skills` under `GAME_COLLECTIONS`
+from Scenario Labs, EL4CTEO, kevinpbuckley, Epic Games and Quod Soler. These guides do not
+install an engine or connect an editor. Keep game work in `game-dev`.
+
+Each collection is available across repos. Use the connected `rea-artifacts` tools
 for questions about shipped files, such as package formats and WebAssembly interface changes.
 The owner can approve additional named sources for their home. Follow each project's instructions
 for project setup and external actions.

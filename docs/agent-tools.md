@@ -143,6 +143,8 @@ When the template seeds a new home, the **AI Tools** startup step provisions:
 - Emil Kowalski and Cursor pstack as native Claude plugins and portable Codex collections.
   The [skill decision table](shared-skill-decisions.md) records which guides can be used automatically and why.
 - Stageshow as a shared skill for both clients.
+- [Selected Blender and Unreal Engine skills](shared-skill-decisions.md#blender-and-unreal-engine)
+  for both clients. Hive downloads the reviewed revisions directly from the publishers.
 - The pinned REA 7.0.0 artifact CLI and the user-scoped `rea-artifacts` connection for each client.
   Run `rea --version` or `rea inspect-artifact /path/to/package.zip --json`.
 
@@ -169,8 +171,11 @@ Updates do not authenticate accounts, provision resources, restart sessions, or
 upgrade repository dependencies. Pinned TypeScript tooling and user-selected
 plugins remain governed by template/native plugin updates, not this job.
 
-The same schedule refreshes enrolled portable collections. Results are recorded in
-`~/.local/state/hive/shared-skills/last-run.json`. REA uses the template's pinned release.
+The same schedule refreshes enrolled portable collections. Enrolled homes receive the game
+skills on their next refresh after a template update. Both installation and refresh use the
+game revisions pinned in [the shared installer](../templates/ai-dev-k8s/scripts/update-shared-skills.py).
+Check `~/.local/state/hive/shared-skills/last-run.json` for the installed revisions and any errors.
+REA uses the template's pinned release.
 
 The installer and scheduled maintenance serialize shared changes. Skill updates
 stage vendor content and preserve user modifications and unmanaged destinations.

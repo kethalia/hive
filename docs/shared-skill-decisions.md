@@ -45,6 +45,24 @@ The portable library exposes 40 pstack skills to Codex. Claude has all 59 publis
 | Ask first | `improve-codebase-architecture`, `retro`, `handoff` | Produces a broader architecture report, retrospective or standalone handoff. |
 | Ask first | `triage`, `setup-matt-pocock-skills`, `to-spec`, `to-tickets`, `wayfinder`, `implement`, `implement-spec` | Can configure a repository, manage a tracker, or take ownership of an entire ticket or spec workflow. |
 
+## Blender and Unreal Engine
+
+Codex and Claude use the original names and triggers of the skills in
+[`GAME_COLLECTIONS`](../templates/ai-dev-k8s/scripts/update-shared-skills.py).
+The installer keeps the selected directories together with their references, scripts and client metadata.
+It retains each publisher's license or, for kevinpbuckley, the upstream README.
+
+| Source | When to use the selected skills |
+| --- | --- |
+| [Scenario Labs](https://github.com/scenario-labs/skills) | Plan Blender work with `scenario-blender-expert`. Use the matching Blender guides for blockouts, modeling, rigging, rendering or export. |
+| [EL4CTEO](https://github.com/EL4CTEO/blender-skills) | Use `blender-core` for Blender Python work and the selected guides for clothing, environment kits, stylized shading, optimization and asset checks. |
+| [kevinpbuckley](https://github.com/kevinpbuckley/unreal-engine-skills) | Use the selected Unreal Engine guides for level design, assets, rendering, animation, player controls, UI, audio or performance. |
+| [Epic Games](https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin) | Use `unreal-mcp` for authorized editor operations through an existing Unreal MCP connection. |
+| [Quod Soler](https://github.com/quodsoler/unreal-engine-skills) | Use `ue-procedural-generation` for Unreal Engine PCG graphs, C++ nodes and procedural meshes. |
+
+Game work still belongs in `game-dev`. The skill installer does not install an engine,
+run the bundled scripts, configure MCP servers or enable plugin hooks.
+
 ## Stageshow and other client skills
 
 **Stageshow** stays automatic when a task asks for a product illustration or animated demo. It creates a new deliverable, so ordinary UI self-review does not trigger it.

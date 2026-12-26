@@ -30,7 +30,7 @@ data "coder_workspace_owner" "me" {}
 data "coder_parameter" "agent_toolkit" {
   name         = "agent_toolkit"
   display_name = "Shared skills and REA artifact tools"
-  description  = "Set up Matt Pocock, Emil Kowalski, Cursor pstack, Stageshow and static REA artifact inspection for Codex and Claude on first use of a new home."
+  description  = "Set up Matt Pocock, Emil Kowalski, Cursor pstack, Stageshow, Blender and Unreal Engine skills plus static REA artifact inspection for Codex and Claude in a new home."
   type         = "bool"
   default      = "true"
   mutable      = false
