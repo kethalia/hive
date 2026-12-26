@@ -2,7 +2,7 @@
   "id": "infrastructure",
   "label": "Infrastructure",
   "description": "Cluster, Terraform, deployment, runner, and platform repository work.",
-  "image": "ghcr.io/kethalia/hive-base@sha256:1917f45029decfe2bbab93daadfea481a68bcefa6a6f2cd32fc9fdfad7eb6c71",
+  "image": "ghcr.io/kethalia/hive-base@sha256:934f3d913290e9f11ac672a753e0704c8bc259180143460719726e9467061349",
   "image_variant": "infrastructure",
   "capabilities": {
     "browser": false,

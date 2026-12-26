@@ -2,7 +2,7 @@
   "id": "game",
   "label": "Game development",
   "description": "Interactive Unity, Blender, asset, shader, and gameplay iteration.",
-  "image": "ghcr.io/kethalia/hive-base@sha256:e85c09fe81ba1bd21fb52f20a0352ad1c5cc08679b1929ebbab612274875ff21",
+  "image": "ghcr.io/kethalia/hive-base@sha256:b03f1fc06af4236dc886455a3aa79dcab9436f48195fb353266ff4a741acf0e9",
   "image_variant": "game",
   "capabilities": {
     "browser": false,
