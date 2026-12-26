@@ -1,5 +1,15 @@
 # hive-orchestrator
 
+## 2.34.5
+
+### Patch Changes
+
+- 4c2cd7d: Keep the graphical desktop switch visible in Coder workspace updates and validate the desktop image before startup.
+- 783a612: Add an optional XFCE desktop to the software workspace. The default stays headless. Hive opens the owner-only KasmVNC app when the running workspace provides it.
+- 1732c7f: Use the shared v2 Codex sandbox policy across all five workspace templates. Install and validate the policy on a node before promoting templates.
+- 77e48ac: Add selected Blender and Unreal Engine skills to the shared Codex and Claude library in all five workspace templates. Keep the game skills at reviewed revisions during daily refreshes.
+- e4f9b79: Release the updated Kubernetes workspace image digests with the bundled Coder templates.
+
 ## 2.34.4
 
 ### Patch Changes
