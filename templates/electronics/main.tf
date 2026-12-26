@@ -46,7 +46,36 @@ data "coder_parameter" "enable_opencode" {
 }
 
 locals {
-  profile                      = jsondecode(file("${path.module}/profile.json"))
+  base_profile  = jsondecode(file("${path.module}/profile.json"))
+  desktop_image = try(local.base_profile.desktop_image, null)
+  # Hide the switch until the image release pins a separate desktop digest.
+  desktop_available = (
+    local.base_profile.id == "software" &&
+    can(regex("^ghcr[.]io/kethalia/hive-base@sha256:[0-9a-f]{64}$", local.desktop_image)) &&
+    local.desktop_image != local.base_profile.image
+  )
+}
+
+data "coder_parameter" "enable_desktop" {
+  count        = local.desktop_available ? 1 : 0
+  name         = "enable_desktop"
+  display_name = "Graphical desktop"
+  description  = "Start XFCE and an owner-only KasmVNC desktop. Changing this setting requires a workspace restart and keeps the existing home volume."
+  type         = "bool"
+  default      = "false"
+  mutable      = true
+}
+
+locals {
+  use_desktop = try(data.coder_parameter.enable_desktop[0].value == "true", false)
+  profile = merge(local.base_profile, {
+    image         = local.use_desktop ? local.desktop_image : local.base_profile.image
+    image_variant = local.use_desktop ? "desktop" : local.base_profile.image_variant
+    capabilities = merge(local.base_profile.capabilities, {
+      desktop = local.use_desktop || local.base_profile.capabilities.desktop
+    })
+  })
+
   workspace_hostname_candidate = trim(substr(replace(lower(data.coder_workspace.me.name), "/[^a-z0-9-]/", "-"), 0, 63), "-")
   workspace_hostname           = local.workspace_hostname_candidate != "" ? local.workspace_hostname_candidate : "workspace"
 }

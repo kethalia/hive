@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [cli, infrastructure, game, electronics, browser]
+        variant: [cli, infrastructure, game, electronics, browser, desktop]
 
     steps:
       - name: Checkout
@@ -105,7 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [cli, infrastructure, game, electronics, browser]
+        variant: [cli, infrastructure, game, electronics, browser, desktop]
 
     steps:
       - name: Checkout
@@ -280,30 +280,30 @@ jobs:
           cache: pnpm
       - run: pnpm --filter hive-web install --prod --frozen-lockfile --ignore-scripts
 
-      # Profiles stay digest-pinned while CLI, infrastructure, game, electronics, and browser
-      # pods advance independently to the image that owns their capabilities.
+      # Each profile pins its images, including both software choices.
       - name: Open workspace image digest PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cli_digest="$(cat image-digests/cli.txt)"
+          desktop_digest="$(cat image-digests/desktop.txt)"
           infrastructure_digest="$(cat image-digests/infrastructure.txt)"
           game_digest="$(cat image-digests/game.txt)"
           electronics_digest="$(cat image-digests/electronics.txt)"
           browser_digest="$(cat image-digests/browser.txt)"
-          for digest in "$cli_digest" "$infrastructure_digest" "$game_digest" "$electronics_digest" "$browser_digest"; do
+          for digest in "$cli_digest" "$desktop_digest" "$infrastructure_digest" "$game_digest" "$electronics_digest" "$browser_digest"; do
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           done
+          [[ "$desktop_digest" != "$cli_digest" ]]
 
           replace_digest() {
             local digest=$1
             local expected_image="ghcr.io/kethalia/hive-base@${digest}"
-            local profile
+            local profile updated_profile
             shift
-            sed -i -E \
-              "s#ghcr.io/kethalia/hive-base@sha256:[0-9a-f]{64}#ghcr.io/kethalia/hive-base@${digest}#g" \
-              "$@"
             for profile in "$@"; do
+              updated_profile="$(jq -e --arg image "$expected_image" '.image = $image' "$profile")"
+              printf '%s\n' "$updated_profile" > "$profile"
               jq -e --arg expected_image "$expected_image" \
                 '.image == $expected_image' "$profile" >/dev/null
             done
@@ -333,6 +333,11 @@ jobs:
           browser_profiles=(templates/browser-testing/profile.json)
 
           replace_digest "$cli_digest" "${cli_profiles[@]}"
+          desktop_image="ghcr.io/kethalia/hive-base@${desktop_digest}"
+          updated_profile="$(jq -e --arg image "$desktop_image" '.desktop_image = $image' "${cli_profiles[0]}")"
+          printf '%s\n' "$updated_profile" > "${cli_profiles[0]}"
+          jq -e --arg desktop "$desktop_image" --arg cli "ghcr.io/kethalia/hive-base@${cli_digest}" \
+            '.desktop_image == $desktop and .image == $cli' "${cli_profiles[0]}" >/dev/null
           replace_digest "$infrastructure_digest" "${infrastructure_profiles[@]}"
           promote_pending_image_variant "${infrastructure_profiles[0]}"
           replace_digest "$game_digest" "${game_profiles[@]}"

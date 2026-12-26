@@ -290,8 +290,8 @@ function verifyPodSecurity() {
   assert.doesNotMatch(terraform, /ignore_changes\s*=\s*all/);
   assert.deepEqual(
     [...terraform.matchAll(/data "coder_parameter" "([^"]+)"/g)].map((match) => match[1]),
-    ["agent_toolkit", "enable_opencode"],
-    "Only the shared toolkit and OpenCode are selectable software defaults",
+    ["agent_toolkit", "enable_opencode", "enable_desktop"],
+    "Keep the workspace options explicit",
   );
   const toolkit = terraform.match(/data "coder_parameter" "agent_toolkit" \{([\s\S]*?)\n\}/)?.[1];
   assert.ok(toolkit);
@@ -637,6 +637,36 @@ function verifyAgentContextInitialization() {
   );
 }
 
+test("the software desktop defaults off and requires a separately pinned image", () => {
+  const tf = readTemplateFile("main.tf");
+  const profile = JSON.parse(readTemplateFile("profile.json"));
+  if (profile.desktop_image !== null) {
+    assert.match(profile.desktop_image, /^ghcr\.io\/kethalia\/hive-base@sha256:[0-9a-f]{64}$/);
+    assert.notEqual(profile.desktop_image, profile.image);
+  }
+  const option = tf.match(/data "coder_parameter" "enable_desktop" \{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(option);
+  assert.match(option, /count\s*=\s*local\.desktop_available \? 1 : 0/);
+  assert.match(option, /default\s*=\s*"false"/);
+  assert.match(option, /mutable\s*=\s*true/);
+  assert.match(tf, /local\.base_profile\.id == "software" &&/);
+  assert.match(tf, /local\.desktop_image != local\.base_profile\.image/);
+  assert.match(tf, /try\(data\.coder_parameter\.enable_desktop\[0\]\.value == "true", false\)/);
+  assert.match(
+    tf,
+    /image\s*=\s*local\.use_desktop \? local\.desktop_image : local\.base_profile\.image/,
+  );
+  assert.match(
+    tf,
+    /image_variant\s*=\s*local\.use_desktop \? "desktop" : local\.base_profile\.image_variant/,
+  );
+  assert.match(
+    tf,
+    /desktop\s*=\s*local\.use_desktop \|\| local\.base_profile\.capabilities\.desktop/,
+  );
+  assert.equal(tf.match(/image\s*=\s*local\.profile\.image\b/g)?.length, 2);
+});
+
 function verifyBaseImageRollout() {
   const workflow = readFileSync(
     join(process.cwd(), ".github/workflows/build-base-image.yml"),
@@ -644,7 +674,14 @@ function verifyBaseImageRollout() {
   );
   const smokeTest = readFileSync(join(process.cwd(), "docker/hive-base/smoke-test.sh"), "utf8");
 
-  assert.match(workflow, /variant: \[cli, infrastructure, game, electronics, browser\]/);
+  assert.equal(
+    workflow.match(/variant: \[cli, infrastructure, game, electronics, browser, desktop\]/g)
+      ?.length,
+    2,
+  );
+  assert.match(workflow, /desktop_digest="\$\(cat image-digests\/desktop\.txt\)"/);
+  assert.match(workflow, /\.desktop_image = \$image/);
+  assert.match(workflow, /"\$desktop_digest" != "\$cli_digest"/);
   assert.match(workflow, /build-args: WORKSPACE_VARIANT=\$\{\{ matrix\.variant \}\}/);
   assert.match(workflow, /smoke-test\.sh/);
   assert.match(workflow, /docker buildx imagetools inspect/);

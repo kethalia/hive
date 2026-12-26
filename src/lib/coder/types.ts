@@ -39,6 +39,9 @@ export interface CoderWorkspace {
   latest_build: {
     id: string;
     status: WorkspaceBuildStatus;
+    /** Only the provider payload contains resources. The browser receives a flag. */
+    resources?: WorkspaceResource[];
+    has_owner_desktop?: boolean;
     job: {
       status: string;
       error: string;
@@ -93,6 +96,7 @@ export interface WorkspaceAgent {
   name: string;
   status: WorkspaceAgentStatus;
   lifecycle_state?: string;
+  apps?: Array<{ slug: string; sharing_level: string }>;
 }
 
 /** A resource provisioned by a workspace build (compute, volume, etc.). */

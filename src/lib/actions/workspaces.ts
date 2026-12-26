@@ -26,7 +26,7 @@ import {
   getIsolatedWorkspaceAppAuthRedirect,
   getWorkspaceAppIsolationContext,
 } from "@/lib/workspaces/app-access";
-import { toPublicWorkspace } from "@/lib/workspaces/public-workspace";
+import { hasOwnerDesktop, toPublicWorkspace } from "@/lib/workspaces/public-workspace";
 import { filterGenericTmuxSessions, parseTmuxSessions } from "@/lib/workspaces/sessions";
 import { resolveTerminalFilePath } from "@/lib/workspaces/terminal-file-path";
 import {
@@ -564,7 +564,10 @@ export const getWorkspaceAppToolAction = authActionClient
       ctx.user.id,
       parsedInput.workspaceId,
     );
-    const capabilities = workspaceTemplateCapabilities(workspace.template_name ?? "");
+    const capabilities = workspaceTemplateCapabilities(
+      workspace.template_name ?? "",
+      hasOwnerDesktop(agent),
+    );
     const available = {
       filebrowser: capabilities.fileBrowser,
       kasmvnc: capabilities.desktop,
