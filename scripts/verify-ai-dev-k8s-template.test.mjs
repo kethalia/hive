@@ -649,8 +649,18 @@ test("the software desktop defaults off and requires a separately pinned image",
   assert.match(option, /count\s*=\s*local\.desktop_available \? 1 : 0/);
   assert.match(option, /default\s*=\s*"false"/);
   assert.match(option, /mutable\s*=\s*true/);
-  assert.match(tf, /local\.base_profile\.id == "software" &&/);
-  assert.match(tf, /local\.desktop_image != local\.base_profile\.image/);
+  const availability = tf.match(/desktop_available\s*=\s*\(([\s\S]*?)\n\s*\)/)?.[1];
+  assert.ok(availability);
+  assert.match(availability, /local\.base_profile\.id == "software" &&/);
+  assert.match(availability, /local\.desktop_image != null &&/);
+  assert.match(availability, /local\.desktop_image != local\.base_profile\.image/);
+  // Coder 2.40 drops the parameter when its count depends on can(regex(...)).
+  assert.doesNotMatch(availability, /\b(?:can|regex)\s*\(/);
+  const guard = tf.match(/precondition\s*\{\s*condition\s*=\s*(!local\.use_desktop .*)/);
+  assert.equal(
+    guard?.[1],
+    '!local.use_desktop || can(regex("^ghcr[.]io/kethalia/hive-base@sha256:[0-9a-f]{64}$", local.desktop_image))',
+  );
   assert.match(tf, /try\(data\.coder_parameter\.enable_desktop\[0\]\.value == "true", false\)/);
   assert.match(
     tf,

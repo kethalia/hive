@@ -48,10 +48,11 @@ data "coder_parameter" "enable_opencode" {
 locals {
   base_profile  = jsondecode(file("${path.module}/profile.json"))
   desktop_image = try(local.base_profile.desktop_image, null)
-  # Hide the switch until the image release pins a separate desktop digest.
+  # The Coder form only needs the profile and a separate image pin.
+  # Terraform validates the digest before starting a desktop.
   desktop_available = (
     local.base_profile.id == "software" &&
-    can(regex("^ghcr[.]io/kethalia/hive-base@sha256:[0-9a-f]{64}$", local.desktop_image)) &&
+    local.desktop_image != null &&
     local.desktop_image != local.base_profile.image
   )
 }
@@ -668,6 +669,11 @@ resource "kubernetes_persistent_volume_claim_v1" "home" {
 
 resource "kubernetes_deployment_v1" "workspace" {
   lifecycle {
+    precondition {
+      condition     = !local.use_desktop || can(regex("^ghcr[.]io/kethalia/hive-base@sha256:[0-9a-f]{64}$", local.desktop_image))
+      error_message = "The graphical desktop requires a pinned Hive desktop image."
+    }
+
     precondition {
       condition     = try(local.profile.codex_sandbox_apparmor_profile, null) == null ? true : can(regex("^hive-codex-v[0-9]+$", local.profile.codex_sandbox_apparmor_profile))
       error_message = "Codex sandbox AppArmor policy must be a versioned hive-codex-vN localhost profile installed by the cluster operator."
