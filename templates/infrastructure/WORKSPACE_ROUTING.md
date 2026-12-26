@@ -58,7 +58,8 @@ portable collections for that UTC day.
 
 - `ai-dev-k8s` (`HIVE_WORKSPACE_PROFILE=software`) is the persistent development and orchestration
   workspace. It owns the main repository clones and worktrees, CLI implementation, Codex and Claude
-  Code sessions, and Coder workspace lifecycle operations. It has no desktop or browser runtime.
+  Code sessions, and Coder workspace lifecycle operations. It starts headless by default.
+  The optional desktop adds XFCE and KasmVNC. Browser and specialist tools stay in their profiles.
 - `browser-testing` (`HIVE_WORKSPACE_PROFILE=browser`) owns Chrome, Playwright, screenshots, traces,
   accessibility inspection, and headed browser debugging through Coder Desktop.
 - `game-dev` (`HIVE_WORKSPACE_PROFILE=game`) owns Unity, Blender, game assets, and desktop visual

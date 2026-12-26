@@ -47,6 +47,17 @@ describe("template catalog", () => {
     });
   });
 
+  it("only adds the optional desktop to software workspaces with a live desktop app", () => {
+    expect(workspaceTemplateCapabilities("ai-dev-k8s", true)).toEqual({
+      ...workspaceTemplateCapabilities("ai-dev-k8s"),
+      desktop: true,
+    });
+    expect(workspaceTemplateCapabilities("ai-dev-k8s").desktop).toBe(false);
+    expect(workspaceTemplateCapabilities("infrastructure", true).desktop).toBe(false);
+    expect(workspaceTemplateCapabilities("orchestrator", true).desktop).toBe(false);
+    expect(workspaceTemplateCapabilities("game-dev", false).desktop).toBe(true);
+  });
+
   it("retires orchestrator from the catalog while preserving legacy workspace capabilities", () => {
     expect(templateCatalogEntry("orchestrator")).toBeNull();
     expect(isRetiredWorkspaceTemplate(" ORCHESTRATOR ")).toBe(true);

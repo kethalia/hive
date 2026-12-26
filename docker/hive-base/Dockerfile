@@ -27,14 +27,15 @@ ARG WORKSPACE_VARIANT=cli
 ENV DEBIAN_FRONTEND=noninteractive
 ENV HIVE_IMAGE_VARIANT=${WORKSPACE_VARIANT}
 
-# One Dockerfile produces five intentionally narrow Kubernetes workspace images:
+# One Dockerfile produces six intentionally narrow Kubernetes workspace images:
 #   cli           - Codex, Claude Code, and common command-line development tools
+#   desktop       - cli + XFCE/KasmVNC for the optional software desktop
 #   infrastructure - cli + Terraform, kubectl, Helm, and Argo CD clients
 #   game          - cli + XFCE/KasmVNC + Unity Hub + Blender + Chrome for sign-in
 #   electronics   - cli + XFCE/KasmVNC + KiCad
 #   browser       - cli + XFCE/KasmVNC + Google Chrome
 RUN case "$WORKSPACE_VARIANT" in \
-      cli|infrastructure|game|electronics|browser) ;; \
+      cli|desktop|infrastructure|game|electronics|browser) ;; \
       *) printf 'Unsupported WORKSPACE_VARIANT: %s\n' "$WORKSPACE_VARIANT" >&2; exit 1 ;; \
     esac
 
@@ -185,10 +186,11 @@ RUN if [ "$WORKSPACE_VARIANT" = "infrastructure" ]; then \
           /tmp/terraform.zip; \
     fi
 
-# ── Desktop capability (game, electronics, and browser only) ─────────────────
+# ── Desktop capability ──────────────────────────────────────────────────────
 
 # hadolint ignore=DL3008
-RUN if [ "$WORKSPACE_VARIANT" = "game" ] \
+RUN if [ "$WORKSPACE_VARIANT" = "desktop" ] \
+    || [ "$WORKSPACE_VARIANT" = "game" ] \
     || [ "$WORKSPACE_VARIANT" = "electronics" ] \
     || [ "$WORKSPACE_VARIANT" = "browser" ]; then \
       apt-get update \
@@ -228,7 +230,8 @@ RUN if [ "$WORKSPACE_VARIANT" = "game" ] \
     fi
 
 COPY xstartup kasmvnc.yaml kasmvnc-loopback.c /tmp/hive-kasmvnc/
-RUN if [ "$WORKSPACE_VARIANT" = "game" ] \
+RUN if [ "$WORKSPACE_VARIANT" = "desktop" ] \
+    || [ "$WORKSPACE_VARIANT" = "game" ] \
     || [ "$WORKSPACE_VARIANT" = "electronics" ] \
     || [ "$WORKSPACE_VARIANT" = "browser" ]; then \
       install -d -m 0755 /etc/kasmvnc \

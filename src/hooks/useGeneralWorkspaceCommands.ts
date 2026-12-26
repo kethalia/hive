@@ -191,7 +191,10 @@ export function useGeneralWorkspaceCommands({
   const actions = useMemo<CommandPaletteAction[]>(() => {
     const resultsByWorkspace = workspaces.flatMap<CommandPaletteAction>((workspace) => {
       const status = workspace.latest_build.status;
-      const capabilities = workspaceTemplateCapabilities(workspace.template_name ?? "");
+      const capabilities = workspaceTemplateCapabilities(
+        workspace.template_name ?? "",
+        workspace.latest_build.has_owner_desktop,
+      );
       const apps = [
         {
           tool: "files",

@@ -8,7 +8,7 @@ inside each workspace.
 
 | Template | Profile | Image variant | Surface | Default resources |
 | --- | --- | --- | --- | --- |
-| `ai-dev-k8s` | Development & orchestration | `cli` | TUI, VS Code, files | 2 CPU, 16 GiB RAM, 100 GiB home |
+| `ai-dev-k8s` | Development & orchestration | `cli` or `desktop` | TUI, VS Code, files, optional desktop | 2 CPU, 16 GiB RAM, 100 GiB home |
 | `browser-testing` | Browser testing | `browser` | Chrome, Playwright, desktop | 4 CPU, 8 GiB RAM, 50 GiB home |
 | `game-dev` | Game development | `game` | Unity, Blender, desktop | 6 CPU, 16 GiB RAM, 150 GiB home |
 | `electronics` | Electronics | `electronics` | KiCad, desktop | 4 CPU, 8 GiB RAM, 100 GiB home |
@@ -29,16 +29,22 @@ decide which binaries are present.
 | Coder workspace orchestration | Yes | No | No | No | No |
 | GitHub external authentication | Yes | Yes | Yes | Yes | Yes |
 | code-server and File Browser | Yes | Yes | Yes | Yes | Yes |
-| XFCE and KasmVNC | No | Yes | Yes | Yes | No |
+| XFCE and KasmVNC | Optional | Yes | Yes | Yes | No |
 | Chrome | No | Yes | Unity authentication | No | No |
 | Playwright MCP | No | Yes | No | No | No |
 | Unity Hub and Blender | No | No | Yes | No | No |
 | KiCad | No | No | No | Yes | No |
 | Terraform, kubectl, Helm, and Argo CD | No | No | No | No | Yes |
 
-This is both a runtime and image boundary. For example, a CLI image does not merely hide the Desktop
-link: it has no XFCE, KasmVNC, Chrome, Unity, Blender, or KiCad executable to launch. Negative smoke
-tests enforce those exclusions for every image build.
+The software profile uses the `cli` image by default. Set **Graphical desktop** in Coder
+to select the `desktop` image on the next build. The setting is mutable. Coordinate the
+restart with active users. Both choices use the same persistent home and resource requests.
+The desktop image adds XFCE and KasmVNC. Smoke tests exclude Chrome, Unity, Blender, KiCad
+and infrastructure tools from both images.
+
+The desktop uses the existing owner-only Coder app on loopback. Hive shows **Open Desktop**
+when the software workspace agent advertises that app. Set `enable_desktop=false` on a
+subsequent build to return to the headless image.
 
 The `browser` capability controls browser automation, MCP configuration, and screenshot/HTML helpers.
 Game Development keeps that flag disabled while including Chrome for interactive Unity Hub sign-in.
@@ -196,10 +202,14 @@ after any required workspace migration is complete.
 
 ## Image rollout
 
-`docker/hive-base/Dockerfile` builds `cli`, `infrastructure`, `browser`, `game`, and `electronics`
+`docker/hive-base/Dockerfile` builds `cli`, `desktop`, `infrastructure`, `browser`, `game`, and `electronics`
 variants. Pull-request CI builds every variant and verifies both required and forbidden commands.
-After a change lands on `main`, the workflow pushes all five tested image variants and opens a
+After a change lands on `main`, the workflow pushes all six tested image variants and opens a
 follow-up PR that pins the synchronized profiles to the digest for their variant.
+
+The software profile keeps the CLI pin in `image` and the optional pin in `desktop_image`.
+The first release sets `desktop_image` to a digest after the desktop image passes its checks.
+Until that pin is present and distinct from the CLI pin, Coder hides the switch.
 
 When introducing a new variant, the profile keeps the variant matching its existing digest and
 declares `pending_image_variant`. The digest workflow replaces the digest, promotes that pending

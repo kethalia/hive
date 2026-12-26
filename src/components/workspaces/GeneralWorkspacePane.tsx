@@ -308,7 +308,10 @@ export function GeneralWorkspacePane({
         toast.error(error instanceof Error ? error.message : "Could not open this file.");
     }
   };
-  const capabilities = workspaceTemplateCapabilities(workspace?.template_name ?? "");
+  const capabilities = workspaceTemplateCapabilities(
+    workspace?.template_name ?? "",
+    workspace?.latest_build.has_owner_desktop,
+  );
   const actions: WorkspacePaneAction[] = [
     {
       id: "workspace",

@@ -1,8 +1,15 @@
-import type { CoderWorkspace } from "@/lib/coder/types";
+import type { CoderWorkspace, WorkspaceAgent } from "@/lib/coder/types";
+
+export function hasOwnerDesktop(agent?: WorkspaceAgent): boolean {
+  return (
+    agent?.apps?.some((app) => app.slug === "kasm-vnc" && app.sharing_level === "owner") ?? false
+  );
+}
 
 /** Browser workspace summary. Provider responses can contain undeclared agent
  * credentials and commands; select every public field, including nested objects. */
 export function toPublicWorkspace(workspace: CoderWorkspace): CoderWorkspace {
+  const agent = workspace.latest_build.resources?.flatMap((resource) => resource.agents ?? [])[0];
   return {
     id: workspace.id,
     name: workspace.name,
@@ -22,6 +29,7 @@ export function toPublicWorkspace(workspace: CoderWorkspace): CoderWorkspace {
     latest_build: {
       id: workspace.latest_build.id,
       status: workspace.latest_build.status,
+      ...(hasOwnerDesktop(agent) ? { has_owner_desktop: true } : {}),
       job: {
         status: workspace.latest_build.job.status,
         error: workspace.latest_build.job.error,

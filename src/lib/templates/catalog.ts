@@ -125,10 +125,17 @@ export function isRetiredWorkspaceTemplate(templateName: string): boolean {
   return RETIRED_TEMPLATE_NAMES.has(templateName.trim().toLowerCase());
 }
 
-export function workspaceTemplateCapabilities(templateName: string): WorkspaceTemplateCapabilities {
+export function workspaceTemplateCapabilities(
+  templateName: string,
+  hasOwnerDesktop = false,
+): WorkspaceTemplateCapabilities {
   const normalizedName = templateName.trim().toLowerCase();
+  const template = templateCatalogEntry(normalizedName);
+  if (template?.profileId === "software" && hasOwnerDesktop) {
+    return { ...template.capabilities, desktop: true };
+  }
   return (
-    templateCatalogEntry(normalizedName)?.capabilities ??
+    template?.capabilities ??
     LEGACY_TEMPLATE_CAPABILITIES.get(normalizedName) ??
     EXTERNAL_TEMPLATE_CAPABILITIES
   );

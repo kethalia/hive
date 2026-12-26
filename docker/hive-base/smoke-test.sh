@@ -72,7 +72,7 @@ PY'
 expect_absent obsidian
 
 case "$variant" in
-  game|electronics|browser)
+  desktop|game|electronics|browser)
     run env LD_PRELOAD=/usr/local/lib/hive/kasmvnc-loopback.so python3 -c '
 import errno, socket
 for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
@@ -90,9 +90,15 @@ for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
 esac
 
 case "$variant" in
-  cli)
-    expect_absent vncserver
-    expect_absent xfce4-session
+  cli|desktop)
+    if [ "$variant" = desktop ]; then
+      expect_command vncserver
+      expect_command kasmvncserver
+      expect_command xfce4-session
+    else
+      expect_absent vncserver
+      expect_absent xfce4-session
+    fi
     expect_absent google-chrome-stable
     expect_absent unityhub
     expect_absent blender

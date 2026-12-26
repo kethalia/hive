@@ -10,6 +10,7 @@ or worktree so questions and manual corrections remain part of the live TUI conv
   missing listed repositories are cloned under `~/projects`. Remove entries to retire those clones.
 - Use `claude` or `codex` inside a repository terminal.
 - Open code-server or File Browser from Coder when repository inspection is useful.
+- If Graphical desktop is enabled, open KasmVNC in Coder or Open Desktop in Hive.
 - Run `coder templates list` and `coder list` before launching a specialist workspace.
 - Hand browser automation and visual inspection to the Browser Testing workspace.
 - Use the Hive workspace controls to stop this environment when the change is complete.
@@ -17,7 +18,7 @@ or worktree so questions and manual corrections remain part of the live TUI conv
 ## Lifecycle contract
 
 - Reuse a healthy workspace when its project and isolation boundary already match.
-- Create a specialist workspace for desktop tools, distinct credentials, dependencies, or resources.
+- Create a specialist workspace for browser or game tools, distinct credentials, dependencies, or resources.
 - Stop idle workspaces without deleting their persistent home.
 - Delete only after confirming the exact workspace name and preserving required work.
 

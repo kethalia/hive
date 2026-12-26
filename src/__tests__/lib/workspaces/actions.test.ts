@@ -201,6 +201,48 @@ describe("workspace server actions", () => {
     expect(mockGetApplicationAuthRedirect).not.toHaveBeenCalled();
   });
 
+  it("opens the optional software desktop only while the agent advertises an owner-only app", async () => {
+    const workspace = {
+      id: "ws-1",
+      name: "dev-box",
+      owner_name: "alice",
+      template_name: "ai-dev-k8s",
+      latest_build: { id: "build-1", status: "running", job: { status: "succeeded", error: "" } },
+    };
+    const agent = {
+      id: "agent-1",
+      name: "main",
+      status: "connected",
+      apps: [{ slug: "kasm-vnc", sharing_level: "owner", command: "private" }],
+    };
+    const resources = [{ agents: [agent] }];
+    mockListWorkspaces.mockResolvedValueOnce({
+      workspaces: [{ ...workspace, latest_build: { ...workspace.latest_build, resources } }],
+      count: 1,
+    });
+    const { getWorkspaceAppToolAction, listWorkspacesAction } = await import(
+      "@/lib/actions/workspaces"
+    );
+    const summary = await listWorkspacesAction();
+    expect(summary?.data?.[0].latest_build).toEqual({
+      ...workspace.latest_build,
+      has_owner_desktop: true,
+    });
+
+    mockGetWorkspace.mockResolvedValue(workspace);
+    mockGetWorkspaceResources.mockResolvedValueOnce(resources);
+    const input = { workspaceId: workspace.id, tool: "kasmvnc" as const, documentFrameHosts: [] };
+    const result = await getWorkspaceAppToolAction(input);
+    expect(result?.data?.directUrl).toBe(
+      "https://kasm-vnc--main--dev-box--alice.coder.example.com",
+    );
+
+    agent.apps[0].sharing_level = "public";
+    mockGetWorkspaceResources.mockResolvedValueOnce(resources);
+    expect((await getWorkspaceAppToolAction(input))?.serverError).toContain("not provisioned");
+    expect(mockGetApplicationAuthRedirect).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["browser-testing", "filebrowser"],
     ["infrastructure", "filebrowser"],

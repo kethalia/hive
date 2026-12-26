@@ -171,7 +171,7 @@ for (const variant of ["cli", "infrastructure"]) {
     assert.equal(result.actionLog, "");
   });
 }
-for (const variant of ["game", "electronics"]) {
+for (const variant of ["desktop", "game", "electronics"]) {
   test(`${variant} rejects a tampered KasmVNC package before apt installs it`, () => {
     const result = fixture(kasmvnc, { corrupt: true, variant });
     assert.notEqual(result.status, 0);
