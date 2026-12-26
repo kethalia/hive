@@ -48,7 +48,39 @@ AUTOMATIC = {
             'test-behavior-not-implementation', 'type-system-discipline')),
     },
 }
-# GitHub repository, bootstrap revision, skill parent, license, reviewed directories.
+# GitHub repository, revision, skill parent, upstream notice, reviewed directories.
+# Game skills keep their upstream names and stay at the reviewed revision on refresh.
+GAME_COLLECTIONS = {
+    'scenario-blender': (
+        'scenario-labs/skills', '208936255772598e9e64f83a5f6873ea882c474f',
+        'skills/dcc/blender', 'LICENSE', [
+            'scenario-blender-animation', 'scenario-blender-blockout', 'scenario-blender-expert',
+            'scenario-blender-export', 'scenario-blender-geometry-nodes', 'scenario-blender-hard-surface',
+            'scenario-blender-lighting-rendering', 'scenario-blender-retopology', 'scenario-blender-rigging',
+            'scenario-blender-sculpting', 'scenario-blender-texturing-shading', 'scenario-blender-uv-baking',
+        ]),
+    'el4cteo-blender': (
+        'EL4CTEO/blender-skills', '04fbfe6f4e93a9c9df623144e4ba64e43645a58b',
+        'skills', 'LICENSE', [
+            'blender-core', 'blender-clothing', 'blender-asset-qa', 'blender-game-optimization',
+            'blender-environment-kits', 'blender-stylized-npr',
+        ]),
+    'buckley-unreal': (
+        'kevinpbuckley/unreal-engine-skills', 'acb94992f1a16f0888628fb54791d84663805ea9',
+        'skills/core', 'README.md', [
+            'ue-landscape-and-foliage', 'ue-levels-and-world-partition', 'ue-profiling-and-optimization',
+            'ue-nanite-and-rendering', 'ue-lighting-and-lumen', 'ue-materials-and-shaders',
+            'ue-importing-content', 'ue-character-and-movement', 'ue-enhanced-input', 'ue-umg-and-slate',
+            'ue-audio-and-metasounds', 'ue-control-rig-and-ik', 'ue-animation-system',
+            'ue-asset-management', 'ue-meshes-static-and-skeletal',
+        ]),
+    'epic-unreal': (
+        'EpicGames/unreal-engine-skills-for-claude-code-plugin', '0e27bde2b55c5d3f6948532f4296aaa3654d8f4b',
+        'skills', 'LICENSE', ['unreal-mcp']),
+    'quodsoler-unreal': (
+        'quodsoler/unreal-engine-skills', 'f3742d7b688690810df369802b90430324e380b9',
+        'skills', 'LICENSE', ['ue-procedural-generation']),
+}
 COLLECTIONS = {
     'emil': ('emilkowalski/skills', 'cdc447ac47ade70daa931b5134a56f9ba0b26e95',
              'skills', 'LICENSE', EMIL),
@@ -56,6 +88,7 @@ COLLECTIONS = {
                'pstack/skills', 'pstack/LICENSE', PSTACK),
     'stageshow': ('benjitaylor/skills', '299140fafd08df55a9c234e610c3f64af3f45531',
                   '', 'stageshow/LICENSE', ['stageshow']),
+    **GAME_COLLECTIONS,
 }
 REVISION = r'[0-9a-f]{40}'
 SNAPSHOT = REVISION + r'-[0-9a-f]{64}'
@@ -82,6 +115,8 @@ def prepare_manifest(skill, collection):
     name = f'name: {skill.name}'
     if [line for line in front.splitlines() if line.startswith('name:')] != [name]:
         raise ValueError(f'{skill.name}: unexpected upstream skill name')
+    if collection in GAME_COLLECTIONS:
+        return  # Keep the reviewed manifest and client metadata byte-for-byte.
     # Keep upstream sibling paths intact when qualifying the client-facing name.
     if collection != 'stageshow' and not skill.name.startswith(collection + '-'):
         front = re.sub(r'^' + re.escape(name) + '$', f'name: {collection}-{skill.name}', front, flags=re.MULTILINE)
@@ -98,8 +133,10 @@ def prepare_manifest(skill, collection):
 
 
 def stage(name, revision, dest):
-    repo, _, parent, license_file, skills = COLLECTIONS[name]
-    data = fetch(f'https://codeload.github.com/{repo}/tar.gz/{revision}', MAX_ARCHIVE)
+    repo, pinned, parent, notice_file, skills = COLLECTIONS[name]
+    # Scenario's pinned source archive includes about 42 MiB of compressed data.
+    limit = 48 * 1024 * 1024 if name == 'scenario-blender' and revision == pinned else MAX_ARCHIVE
+    data = fetch(f'https://codeload.github.com/{repo}/tar.gz/{revision}', limit)
     # Bound decompression even for archive entries outside our selected directories.
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as compressed:
         expanded = compressed.read(MAX_EXPANDED + 1)
@@ -107,6 +144,9 @@ def stage(name, revision, dest):
         raise ValueError('upstream archive exceeds expanded size limit')
     prefix = f'{repo.rsplit("/", 1)[1]}-{revision}/'
     skill_parent = PurePosixPath(parent)
+    notice = PurePosixPath(notice_file)
+    installed_notice = (notice.relative_to(skill_parent) if notice.is_relative_to(skill_parent)
+                        else PurePosixPath(notice.name))
     with tarfile.open(fileobj=io.BytesIO(expanded), mode='r:') as archive:
         for entry in archive:
             if entry.isdir() or not entry.name.startswith(prefix):
@@ -114,8 +154,8 @@ def stage(name, revision, dest):
             path = PurePosixPath(entry.name[len(prefix):])
             if path.is_absolute() or '..' in path.parts:
                 raise ValueError('unsafe archive path')
-            if str(path) == license_file and name != 'stageshow':
-                relative = PurePosixPath('LICENSE')
+            if path == notice:
+                relative = installed_notice
             elif path.is_relative_to(skill_parent):
                 relative = path.relative_to(skill_parent)
                 if len(relative.parts) < 2 or relative.parts[0] not in skills:
@@ -133,8 +173,8 @@ def stage(name, revision, dest):
         if not (dest / skill / 'SKILL.md').is_file():
             raise ValueError(f'{skill}: upstream skill missing')
         prepare_manifest(dest / skill, name)
-    if not (dest / ('stageshow/LICENSE' if name == 'stageshow' else 'LICENSE')).is_file():
-        raise ValueError('upstream license missing')
+    if not (dest / installed_notice).is_file():
+        raise ValueError(f'upstream {notice_file} missing')
 
 
 def digest(root):
@@ -218,8 +258,10 @@ def prune_retired(directory, retired):
 def publish(name, directory, install):
     previous = current_snapshot(directory)
     repo, pinned, *_ = COLLECTIONS[name]
-    if previous is None or install:
-        revision = previous.split('-')[0] if previous else pinned
+    if previous is None or name in GAME_COLLECTIONS:
+        revision = pinned
+    elif install:
+        revision = previous.split('-')[0]
     else:
         revision = json.loads(fetch(f'https://api.github.com/repos/{repo}/commits/main', 1024 * 1024))['sha']
     if not isinstance(revision, str) or not re.fullmatch(REVISION, revision):
@@ -256,11 +298,12 @@ def expose(name, directory, home):
     codex = Path(os.environ.get('CODEX_HOME', home / '.codex'))
     claude = Path(os.environ.get('CLAUDE_CONFIG_DIR', home / '.claude'))
     target = directory / 'current'
-    if name == 'stageshow':
-        target = target / name
-    links = [(codex / 'skills' / name, target)]
-    if name == 'stageshow':
-        links.append((claude / 'skills' / name, target))
+    if name == 'stageshow' or name in GAME_COLLECTIONS:
+        selected = (name,) if name == 'stageshow' else COLLECTIONS[name][-1]
+        links = [(client / 'skills' / skill, target / skill)
+                 for client in (codex, claude) for skill in selected]
+    else:
+        links = [(codex / 'skills' / name, target)]
     for skill in sorted(AUTOMATIC.get(name, ())):
         if (target / skill / 'SKILL.md').is_file():
             links.append((claude / 'skills' / f'{name}-{skill}', target / skill))
