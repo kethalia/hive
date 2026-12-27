@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -401,6 +402,108 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Cannot inspect a workspace-owner process"):
                 self.manager.complete(path)
         self.assertTrue(path.exists())
+
+    def protected_process(self, fd_uid=0):
+        # Model Linux's protected /proc links without changing the runner's agents.
+        process = self.home / "proc/12345"
+        process.mkdir(parents=True)
+        (process / "status").write_bytes(b"Uid:\t1000\t1000\t1000\t1000\n")
+        (process / "stat").write_bytes(b"12345 (ssh-agent) S 1 12345 12345 0 -1 0\n")
+        (process / "cmdline").write_bytes(b"/usr/bin/ssh-agent\0-s\0")
+        iterdir, stat, readlink = Path.iterdir, Path.stat, os.readlink
+
+        def entries(path):
+            if path == Path("/proc"):
+                return iter([process, *iterdir(path)])
+            if path == process / "fd":
+                raise PermissionError
+            return iterdir(path)
+
+        def owner(path, **kwargs):
+            if path == process or path == process / "fd":
+                return SimpleNamespace(st_uid=1000 if path == process else fd_uid)
+            return stat(path, **kwargs)
+
+        def link(path, *args, **kwargs):
+            if Path(path).parent == process and not Path(path).is_symlink():
+                raise PermissionError
+            return readlink(path, *args, **kwargs)
+
+        for mock in (patch.object(Path, "iterdir", entries), patch.object(Path, "stat", owner),
+                     patch.object(os, "readlink", link), patch.object(os, "getuid", return_value=1000)):
+            mock.start()
+            self.addCleanup(mock.stop)
+        return process
+
+    def test_detached_key_agents_only_allow_idle_cleanup(self):
+        path = self.create()
+        process = self.protected_process()
+        (process / "cwd").symlink_to(path)
+        self.assertEqual(self.manager.complete(path)["status"], "deferred")
+        (process / "cwd").unlink()
+        with (path / "source.txt").open():
+            self.assertEqual(self.manager.complete(path)["status"], "deferred")
+        self.assertEqual(self.manager.complete(path)["status"], "removed")
+        self.assertFalse(path.exists())
+
+    def test_protected_gpg_agent_allows_retry(self):
+        path = self.create()
+        process = self.protected_process()
+        (process / "stat").write_bytes(b"12345 (gpg-agent) S 1 12345 12345 0 -1 0\n")
+        (process / "cmdline").write_bytes(b"/usr/bin/gpg-agent\0--sh\0--daemon\0")
+        self.mark(path)
+        self.assertEqual(self.manager.prune()[0]["status"], "removed")
+        self.assertFalse(path.exists())
+
+    def test_incomplete_or_unexpected_agent_metadata_blocks_cleanup(self):
+        path = self.create()
+        process = self.protected_process()
+        for field, value in (
+            ("status", b"Uid:\t1001\t1000\t1000\t1000\n"),
+            ("cmdline", b"/tmp/ssh-agent\0-s\0"),
+            ("cmdline", b"/usr/bin/ssh-agent\0-s\0-A\0/tmp/socket\0"),
+            ("cmdline", b"/usr/bin/gpg-agent\0--sh\0--daemon\0"),
+            ("stat", b"12345 (other) S 1 12345 12345 0 -1 0\n"),
+            ("stat", b"12345 (ssh-agent) S 99 12345 12345 0 -1 0\n"),
+            ("stat", b"12345 (ssh-agent) S 1 99 12345 0 -1 0\n"),
+            ("stat", b"12345 (ssh-agent) S 1 12345 99 0 -1 0\n"),
+            ("stat", b"12345 (ssh-agent) S 1 12345 12345 9 -1 0\n"),
+            ("stat", b"12345 (ssh-agent) S\n"),
+            ("status", None),
+        ):
+            with self.subTest(field=field, value=value):
+                original = (process / field).read_bytes()
+                if value is None:
+                    (process / field).unlink()
+                else:
+                    (process / field).write_bytes(value)
+                with self.assertRaises(ValueError):
+                    self.manager.complete(path)
+                self.assertTrue(path.exists())
+                (process / field).write_bytes(original)
+
+    def test_other_fd_permission_errors_still_block_cleanup(self):
+        path = self.create()
+        self.protected_process(fd_uid=1000)
+        with self.assertRaises(ValueError):
+            self.manager.complete(path)
+        self.assertTrue(path.exists())
+
+    def test_conflicting_executable_blocks_cleanup(self):
+        path = self.create()
+        process = self.protected_process()
+        (process / "exe").symlink_to("/tmp/ssh-agent")
+        with self.assertRaises(ValueError):
+            self.manager.complete(path)
+        self.assertTrue(path.exists())
+
+    def test_agent_exception_does_not_apply_to_cache_reclamation(self):
+        self.add_cache_project()
+        deps = self.fake_cache(self.create())
+        self.protected_process()
+        with patch.object(module, "RESERVE", 2**64):
+            self.assertFalse(self.manager.storage(True)["candidates"])
+        self.assertTrue(deps.exists())
 
     def test_live_socket_outside_service_cwd_blocks_cleanup(self):
         path = self.create()

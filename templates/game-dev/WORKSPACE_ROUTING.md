@@ -213,7 +213,10 @@ directly under the home directory. Move required evidence into the repository be
 
 After the task is finished and required work is committed, return to the primary directory and run
 `hive-worktree complete <task-path>`. This removes the task checkout and its recognized generated
-directories when no process references it; committed branches remain in the primary repository.
+directories after checking for active processes. Committed branches remain in the primary repository.
+If Linux hides a workspace owner's open files, cleanup blocks unless the process matches a
+detached `/usr/bin/ssh-agent -s` or `/usr/bin/gpg-agent --sh --daemon`. Hive checks the owner,
+process name, exact arguments and session. A visible reference still blocks cleanup.
 Close or move idle terminals whose working directory is the finished checkout. If cleanup is
 deferred, the software workspace retries explicitly completed tasks daily at 06:55 UTC.
 
