@@ -17,6 +17,39 @@ import time
 
 
 GENERATED = {"node_modules", ".next", ".turbo", "coverage", "__pycache__", ".pytest_cache"}
+DETACHED_KEY_AGENTS = {
+    b"ssh-agent": b"/usr/bin/ssh-agent\0-s\0",
+    b"gpg-agent": b"/usr/bin/gpg-agent\0--sh\0--daemon\0",
+}
+
+
+def protected_key_agent(process):
+    """Recognize only the detached key agents whose fd directory Linux protects."""
+    try:
+        uid = os.getuid()
+        if uid == 0 or (process / "fd").stat().st_uid != 0:
+            return False
+        # stat starts with pid (comm) state ppid pgrp session tty_nr. The name
+        # itself can contain spaces and parentheses, so split at its last ')'.
+        identity, _, fields = (process / "stat").read_bytes().rpartition(b") ")
+        pid, _, name = identity.partition(b" (")
+        command = DETACHED_KEY_AGENTS.get(name)
+        if not command or pid != process.name.encode():
+            return False
+        if fields.split()[1:5] != [b"1", pid, pid, b"0"]:
+            return False
+        # Require the workspace owner for all four IDs (real, effective, saved, fs).
+        status = (process / "status").read_bytes().splitlines()
+        uids = next((line.split()[1:] for line in status if line.startswith(b"Uid:")), [])
+        if uids != [str(uid).encode()] * 4 or (process / "cmdline").read_bytes() != command:
+            return False
+        # Linux normally hides exe too. Reject a visible executable that contradicts argv.
+        try:
+            return os.fsencode(os.readlink(process / "exe")) == command.partition(b"\0")[0]
+        except PermissionError:
+            return True
+    except OSError:
+        return False
 
 
 def plain_path(path, root):
@@ -193,14 +226,21 @@ class Worktrees:
                     and not self.cargo_target(path, entry)):
                 raise ValueError("Ignored files outside recognized generated directories remain")
 
-    def process_references(self, path, own_fd=None):
+    def process_references(self, path, own_fd=None, *, allow_key_agents=False):
         for process in Path("/proc").iterdir():
             if not process.name.isdigit():
                 continue
             owned = False
             try:
                 owned = process.stat().st_uid == os.getuid()
-                links = [process / "cwd", process / "exe", *(process / "fd").iterdir()]
+                links = [process / "cwd", process / "exe"]
+                protected = False
+                try:
+                    links.extend((process / "fd").iterdir())
+                except PermissionError:
+                    if not (allow_key_agents and owned and protected_key_agent(process)):
+                        raise
+                    protected = True
                 for link in links:
                     if own_fd is not None and link == Path(f"/proc/{os.getpid()}/fd/{own_fd}"):
                         continue
@@ -208,13 +248,17 @@ class Worktrees:
                         target = os.readlink(link)
                     except FileNotFoundError:
                         continue
+                    except PermissionError:
+                        if protected:
+                            continue
+                        raise
                     if target == str(path) or target.startswith(str(path) + "/"):
                         return True
             except FileNotFoundError:
                 continue
             except PermissionError:
                 if owned:
-                    raise ValueError("Cannot inspect a workspace-owner process")
+                    raise ValueError(f"Cannot inspect a workspace-owner process (PID {process.name})")
         return False
 
     def mounted_paths(self):
@@ -231,7 +275,7 @@ class Worktrees:
         repo, path = self.validate(record["repo"], record["path"])
         if record["status"] != "completed":
             return {"path": str(path), "status": "active"}
-        if self.process_references(path):
+        if self.process_references(path, allow_key_agents=True):
             return {"path": str(path), "status": "deferred", "reason": "Process still references checkout"}
         if any(mount == path or mount.is_relative_to(path) for mount in self.mounted_paths()):
             raise ValueError("Mounted checkout or nested mount requires manual cleanup")
