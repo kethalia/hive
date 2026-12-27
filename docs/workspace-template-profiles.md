@@ -366,3 +366,33 @@ failover when memory, GPU placement or single-instance applications constrain it
 Existing workspaces receive the new request and cache schedule on their next
 template update. Do not restart an active primary workspace without coordinating
 its running sessions.
+
+## Large single-copy workspaces
+
+The [cluster placement runbook](https://github.com/kethalia/k8s-cluster/blob/main/docs/runbooks/coder-placement.md)
+covers the required storage class, node tag, policy and sandbox checks.
+Complete that rollout before publishing these templates. New home and
+Docker claims use `coder-local`. Each has one replica on k3s-03. Losing
+that disk can permanently lose the workspace. Commit work outside the
+workspace. The Coder database has separate storage and backups.
+
+Choose `home_gib` once at creation. Use the smallest offered size that
+fits the project. Sizes through 320 GiB are choices, subject to current
+capacity. A Docker engine requires another 20 GiB and verified Sysbox
+on k3s-03. Leave that option off while the runtime is unavailable there.
+The templates require a hostname match and the installed sandbox version.
+They cannot fail over to another node.
+
+The primary's installed `hive-workspace` command checks the live capacity
+before a disposable request. Browser and Infrastructure default to 8 and
+6 GiB respectively for that command. Set `--home-gib 160` for a larger
+one. Wait for one build to start before submitting another. If the check
+refuses, inspect the node and recovery reserve. Do not retry with raw
+workspace creation.
+
+When updating an existing workspace, Terraform keeps the bound claim's
+class and size. Compare both PVC UIDs and the PV handles before and after
+a test stop and start. Keep the primary on its current build. Do not
+roll a workspace with a new disk back to a template that replaces its
+storage class. Publish a corrected version with both lifecycle protections
+instead. A lost single-copy disk has no backup restore path.

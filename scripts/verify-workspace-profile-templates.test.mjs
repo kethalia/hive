@@ -208,7 +208,7 @@ test("canonical Terraform gates every optional workspace surface", () => {
     /file\("\$\{path\.module\}\/WORKSPACE\.md"\)/,
     /local\.profile\.image/,
     /local\.profile\.image_variant/,
-    /local\.profile\.resources\.storage/,
+    /local\.base_profile\.resources\.storage/,
     /local\.profile\.resources\.cpu_request/,
     /local\.profile\.resources\.memory_request/,
     /local\.profile\.resources\.cpu_limit/,

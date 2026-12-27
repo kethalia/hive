@@ -198,7 +198,7 @@ test("sandbox readiness is on demand and AppArmor selection is per dev container
   assert.match(terraform, /localhost\/\$\{local\.profile\.codex_sandbox_apparmor_profile\}/);
   assert.match(
     terraform,
-    /"hive\.kethalia\.com\/codex-sandbox" = local\.profile\.codex_sandbox_apparmor_profile/,
+    /"hive\.kethalia\.com\/codex-sandbox-v2" : "hive\.kethalia\.com\/codex-sandbox"\) = local\.profile\.codex_sandbox_apparmor_profile/,
   );
   assert.match(terraform, /\^hive-codex-v\[0-9\]\+\$/);
   assert.doesNotMatch(terraform, /apparmor[^\n]*Unconfined|apparmor[^\n]*unconfined/);
@@ -250,6 +250,37 @@ printf 'fresh-test-token\\n'
   chmodSync(join(bin, "coder"), 0o755);
 }
 
+test("new disks are local and updates retain the bound home and Docker claims", () => {
+  const home = readTemplateFile("main.tf");
+  const docker = readTemplateFile("docker.tf");
+  for (const file of [home, docker]) {
+    assert.match(file, /storage_class_name\s*=\s*"coder-local"/);
+    assert.match(file, /ignore_changes\s*=\s*\[spec\[0\]\.storage_class_name/);
+    assert.match(file, /node_selector\s*=\s*merge\(local\.workspace_node,/);
+    assert.doesNotMatch(file, /preferred_during_scheduling/);
+  }
+  assert.match(home, /"kubernetes\.io\/hostname"\s*=\s*"k3s-03"/);
+  assert.match(home, /data "coder_parameter" "home_gib" \{[^}]*mutable\s*=\s*false/);
+  assert.match(home, /ignore_changes[^\n]*requests\["storage"\]/);
+  for (const [id, size] of Object.entries({
+    infrastructure: 75,
+    browser: 50,
+    software: 100,
+    game: 150,
+    electronics: 100,
+  })) {
+    const options = home
+      .split("\n")
+      .find((line) => line.trim().startsWith(id + " ") && line.includes("["));
+    const sizes = JSON.parse(options.split("=")[1]);
+    assert.ok(sizes.includes(size) && sizes.includes(320));
+    assert.deepEqual(
+      sizes,
+      [...new Set(sizes)].sort((a, b) => a - b),
+    );
+  }
+});
+
 function verifyPodSecurity() {
   const terraform = readTemplateFile("main.tf");
   const profile = JSON.parse(readTemplateFile("profile.json"));
@@ -290,7 +321,7 @@ function verifyPodSecurity() {
   assert.doesNotMatch(terraform, /ignore_changes\s*=\s*all/);
   assert.deepEqual(
     [...terraform.matchAll(/data "coder_parameter" "([^"]+)"/g)].map((match) => match[1]),
-    ["agent_toolkit", "enable_opencode", "enable_desktop"],
+    ["agent_toolkit", "enable_opencode", "home_gib", "enable_desktop"],
     "Keep the workspace options explicit",
   );
   const toolkit = terraform.match(/data "coder_parameter" "agent_toolkit" \{([\s\S]*?)\n\}/)?.[1];
@@ -300,7 +331,7 @@ function verifyPodSecurity() {
   assert.match(toolkit, /mutable\s*=\s*false/);
   assert.doesNotMatch(terraform, /variable "/);
   assert.doesNotMatch(terraform, /module "dotfiles"/);
-  assert.match(terraform, /storage\s*=\s*local\.profile\.resources\.storage/);
+  assert.match(terraform, /storage\s*=\s*local\.home_storage/);
   assert.match(terraform, /name\s*=\s*"USER"[\s\S]*?value\s*=\s*"coder"/);
   assert.match(terraform, /name\s*=\s*"HOME"[\s\S]*?value\s*=\s*"\/home\/coder"/);
   assert.match(terraform, /image\s*=\s*local\.profile\.image/);

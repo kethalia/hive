@@ -4,7 +4,7 @@ data "coder_parameter" "workspace_docker" {
   count        = contains(["software", "infrastructure"], local.profile.id) ? 1 : 0
   name         = "workspace_docker"
   display_name = "Workspace Docker engine"
-  description  = "Create a private Sysbox engine and 20 GiB data disk. Requires the validated Sysbox canary node. Published ports use the engine hostname, not localhost."
+  description  = "Create a private Sysbox engine and 20 GiB data disk. Requires verified Sysbox support on k3s-03. Published ports use the engine hostname, not localhost."
   type         = "bool"
   default      = "false"
   mutable      = false
@@ -18,11 +18,11 @@ locals {
     "app.kubernetes.io/instance" = local.docker_name
     "com.coder.workspace.id"     = data.coder_workspace.me.id
   }
-  docker_node_selector = {
+  docker_node_selector = merge(local.workspace_node, {
     "hive.kethalia.com/sysbox-stage"   = "canary"
     "hive.kethalia.com/sysbox-version" = "0.7.1"
     "sysbox-runtime"                   = "running"
-  }
+  })
   docker_engine_image = "docker:29.9.2-dind@sha256:97545b7bab66319a476800a85b008b25c06681733d484909e2a776281e41574f"
 }
 
@@ -34,10 +34,13 @@ resource "kubernetes_persistent_volume_claim_v1" "docker" {
     namespace = "coder"
     labels    = local.docker_labels
   }
+  lifecycle {
+    ignore_changes = [spec[0].storage_class_name]
+  }
   wait_until_bound = false
   spec {
     access_modes       = ["ReadWriteOnce"]
-    storage_class_name = "longhorn"
+    storage_class_name = "coder-local"
     resources {
       requests = { storage = "20Gi" }
     }
