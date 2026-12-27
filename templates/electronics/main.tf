@@ -45,6 +45,38 @@ data "coder_parameter" "enable_opencode" {
   mutable      = true
 }
 
+# Immutable per workspace. Keep existing claims and their original size on update.
+data "coder_parameter" "home_gib" {
+  name         = "home_gib"
+  display_name = "Home capacity in GiB"
+  description  = "New disks use one copy on k3s-03 with no backups. Permanent node loss can lose this home. The size is fixed at creation."
+  type         = "string"
+  default      = trimsuffix(local.base_profile.resources.storage, "Gi")
+  mutable      = false
+
+  dynamic "option" {
+    for_each = local.home_options
+    content {
+      name  = "${option.value} GiB"
+      value = tostring(option.value)
+    }
+  }
+}
+
+locals {
+  home_options = {
+    software       = [100, 128, 160, 192, 256, 320]
+    browser        = [8, 12, 16, 20, 24, 32, 50, 75, 100, 128, 160, 192, 256, 320]
+    infrastructure = [6, 8, 12, 16, 20, 24, 32, 50, 75, 100, 128, 160, 192, 256, 320]
+    game           = [150, 160, 192, 256, 320]
+    electronics    = [100, 128, 160, 192, 256, 320]
+  }[local.base_profile.id]
+  home_storage = "${data.coder_parameter.home_gib.value}Gi"
+  workspace_node = {
+    "kubernetes.io/hostname" = "k3s-03"
+  }
+}
+
 locals {
   base_profile  = jsondecode(file("${path.module}/profile.json"))
   desktop_image = try(local.base_profile.desktop_image, null)
@@ -637,6 +669,10 @@ moved {
 # =============================================================================
 
 resource "kubernetes_persistent_volume_claim_v1" "home" {
+  lifecycle {
+    # Never replace or resize a previously bound home when a template changes.
+    ignore_changes = [spec[0].storage_class_name, spec[0].resources[0].requests["storage"]]
+  }
   metadata {
     name      = "coder-${data.coder_workspace.me.id}-home"
     namespace = "coder"
@@ -656,11 +692,11 @@ resource "kubernetes_persistent_volume_claim_v1" "home" {
 
   spec {
     access_modes       = ["ReadWriteOnce"]
-    storage_class_name = "longhorn"
+    storage_class_name = "coder-local"
 
     resources {
       requests = {
-        storage = local.profile.resources.storage
+        storage = local.home_storage
       }
     }
   }
@@ -736,8 +772,8 @@ resource "kubernetes_deployment_v1" "workspace" {
       spec {
         automount_service_account_token = false
         hostname                        = local.workspace_hostname
-        node_selector = merge(try(local.profile.codex_sandbox_apparmor_profile, null) == null ? {} : {
-          "hive.kethalia.com/codex-sandbox" = local.profile.codex_sandbox_apparmor_profile
+        node_selector = merge(local.workspace_node, try(local.profile.codex_sandbox_apparmor_profile, null) == null ? {} : {
+          (local.profile.codex_sandbox_apparmor_profile == "hive-codex-v2" ? "hive.kethalia.com/codex-sandbox-v2" : "hive.kethalia.com/codex-sandbox") = local.profile.codex_sandbox_apparmor_profile
         }, local.docker_enabled ? local.docker_node_selector : {})
 
         security_context {
@@ -746,22 +782,6 @@ resource "kubernetes_deployment_v1" "workspace" {
           run_as_group           = 1000
           fs_group               = 1000
           fs_group_change_policy = "OnRootMismatch"
-        }
-
-        affinity {
-          node_affinity {
-            preferred_during_scheduling_ignored_during_execution {
-              weight = 100
-
-              preference {
-                match_expressions {
-                  key      = "kubernetes.io/hostname"
-                  operator = "In"
-                  values   = ["k3s-03"]
-                }
-              }
-            }
-          }
         }
 
         image_pull_secrets {
@@ -951,6 +971,6 @@ resource "coder_metadata" "workspace" {
 
   item {
     key   = "home_disk"
-    value = local.profile.resources.storage
+    value = kubernetes_persistent_volume_claim_v1.home.spec[0].resources[0].requests["storage"]
   }
 }
