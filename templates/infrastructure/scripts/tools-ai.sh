@@ -359,5 +359,96 @@ fi
 
 ensure_codex_bwrap
 
+# Only the registered guest needs scoped mounts. Run under the AI Tools
+# maintenance lock, even on an already provisioned home or after a CLI refresh.
+ensure_codex_vm_defaults() {
+  local marker=$1
+  [ "${HIVE_WORKSPACE_PROFILE:-}" = software ] && [ -n "${CODER_WORKSPACE_ID:-}" ] || return 0
+  [ -f "$marker" ] && [ "$(cat "$marker")" = "$CODER_WORKSPACE_ID" ] || return 0
+  python3 -I - <<'HIVE_VM_DEFAULTS'
+import json
+import os
+from pathlib import Path
+import stat
+import tempfile
+import tomllib
+
+
+def install():
+    home = Path.home()
+    config = home / ".codex/config.toml"
+    scratch = home / ".cache/hive-codex-tmp"
+    if Path(os.environ.get("CODEX_HOME") or config.parent) != config.parent:
+        return "custom CODEX_HOME preserved"
+    if config.resolve() != config or scratch.resolve() != scratch:
+        return "symlinked paths preserved"
+    if config.exists() and (not config.is_file() or config.stat().st_uid != os.getuid()):
+        return "nonstandard config preserved"
+    original = config.read_bytes() if config.exists() else b""
+    settings = tomllib.loads(original.decode())
+    policy = settings.get("shell_environment_policy", {})
+    if not isinstance(policy, dict) or not isinstance(policy.get("set", {}), dict):
+        return "custom shell policy preserved"
+    env = policy.get("set", {})
+    selected = settings.get("default_permissions")
+    if selected == "hive-workspace" and env.get("TMPDIR") == str(scratch):
+        # The cache can disappear independently of the persistent config.
+        installed = True
+    elif any(key in settings for key in ("default_permissions", "permissions", "sandbox_mode",
+                                         "sandbox_workspace_write")) or "set" in policy:
+        return "existing permissions or shell overrides preserved"
+    else:
+        installed = False
+
+    scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = scratch.stat()
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        return "expected a private temporary directory"
+    if installed:
+        return "private temporary directory ready"
+
+    # Inherit protected workspace subpaths and the writable TMPDIR rule.
+    # The guest rejects both a full root bind and a bind of the shared /tmp.
+    profile = f"""
+[permissions.hive-workspace]
+description = "Hive workspace with scoped reads and restricted network access"
+extends = ":workspace"
+
+[permissions.hive-workspace.filesystem]
+":root" = "deny"
+":slash_tmp" = "deny"
+":minimal" = "read"
+{json.dumps(str(home))} = "read"
+
+[permissions.hive-workspace.network]
+enabled = false
+
+[shell_environment_policy.set]
+TMPDIR = {json.dumps(str(scratch))}
+"""
+    updated = b'default_permissions = "hive-workspace"\n' + original + b"\n" + profile.encode()
+    tomllib.loads(updated.decode())
+    config.parent.mkdir(mode=0o700, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=config.parent)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(updated)
+        if config.is_symlink() or (config.read_bytes() if config.exists() else b"") != original:
+            return "concurrent edit preserved"
+        os.replace(temporary, config)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return "installed hive-workspace"
+
+
+try:
+    print("[Codex VM]", install())
+except (OSError, ValueError, RuntimeError) as error:
+    print("[warn] Codex VM defaults skipped:", type(error).__name__)
+HIVE_VM_DEFAULTS
+}
+
+ensure_codex_vm_defaults /etc/hive-owner
+
 install_official_skills
 install_official_github_plugin

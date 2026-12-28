@@ -122,3 +122,31 @@ allowlist. Its isolated empty PATH continues to exercise bundled selection.
 An already-open Codex session can retain its startup warning. Start a new Codex
 session after the link is installed; a workspace restart is not needed for
 that session to discover it.
+
+## Registered KubeVirt guest
+
+The guest can run Codex with scoped mounts, but Bubblewrap fails when it
+tries to bind the full root or remount the guest's shared `/tmp`. The two
+readiness probes above use their own profiles. Passing them alone does not
+test the default used by a new session.
+
+At each start, AI Tools checks the software profile and matches
+`/etc/hive-owner` against the Coder workspace ID. Under the existing
+maintenance lock it sets up `hive-workspace` in the default Codex home. The
+profile inherits workspace writes and protected subpaths, allows reads of
+the user's home and minimal system paths, disables network access and uses
+a private `~/.cache/hive-codex-tmp` for `TMPDIR`. Tools that hardcode
+`/tmp` need to use `TMPDIR` instead. Startup recreates missing scratch
+storage even when the configuration is already present.
+
+The installer preserves explicit sandbox or permission choices, existing
+shell environment overrides, custom Codex homes and malformed configuration.
+Check the AI Tools log for skipped setup. To opt out, choose a different
+default and remove the Hive TMPDIR setting. An existing session can retain
+its old profile. Verify the default in a new session with a workspace write,
+`mktemp` and a denied write outside the workspace.
+
+For a private VM release, start from the active registered archive. Update
+only `scripts/tools-ai.sh` from the reviewed template after comparing its
+previous version. Keep all private variables, guest files and storage
+identities. Verify the inactive archive and variables before promotion.
