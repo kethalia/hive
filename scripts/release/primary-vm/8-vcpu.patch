@@ -1,0 +1,13 @@
+--- a/vm.tf
++++ b/vm.tf
+@@ -23,8 +23,8 @@
+           terminationGracePeriodSeconds = 120
+           domain = {
+-            cpu = { cores = 4 }
++            cpu = { cores = 8 }
+             resources = {
+               requests = { cpu = "2", memory = local.vm_memory }
+-              limits   = { cpu = "4" }
++              limits   = { cpu = "8" }
+             }
+             firmware = {

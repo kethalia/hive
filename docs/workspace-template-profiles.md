@@ -176,7 +176,11 @@ cannot accept the defaults is preserved with a warning for manual correction.
 
 ## Publish
 
-Authenticate the Coder CLI, then push every Kubernetes template from the repository root:
+For a registered KubeVirt primary, follow the
+[private VM resize procedure](../scripts/release/primary-vm/README.md).
+Skip the public `ai-dev-k8s` push below for that deployment.
+
+Authenticate the Coder CLI, then push the applicable pod templates from the repository root:
 
 ```bash
 coder templates push ai-dev-k8s --directory templates/ai-dev-k8s --yes
