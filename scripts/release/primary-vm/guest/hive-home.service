@@ -1,0 +1,16 @@
+[Unit]
+Description=Check primary storage and ownership before agent login
+Wants=network-online.target
+Before=user@1000.service
+After=network-online.target run-hiveagent.mount cloud-final.service
+Requires=run-hiveagent.mount
+RequiresMountsFor=/srv/hive-target
+ConditionPathIsMountPoint=/srv/hive-target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/libexec/hive-home
+UMask=0077
+RemainAfterExit=yes
+TimeoutStartSec=3min
+StandardOutput=journal+console
