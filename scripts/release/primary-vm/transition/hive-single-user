@@ -1,0 +1,121 @@
+#!/bin/bash
+# Called only by cloud-final for the registered guest. Normal boots use
+# hive-home and the two enabled units, without repeating the migration.
+set -euo pipefail
+umask 077
+trap 'echo "Hive user transition stopped at line $LINENO" >&2' ERR
+cd /
+state=/var/lib/hive
+vault=$state/controller-v1
+disk=/srv/hive-target
+home=$disk/home
+test "$(stat -c %u:%g:%a "$state")" = 0:0:700
+test "$(id -u coder):$(id -g coder):$(id -G coder)" = 1000:1000:1000
+test "$(cat "$state/guest-home-v1")" = "$(cat /etc/hive-owner)/$(cat /etc/hive-home-uuid)"
+test "$(findmnt -rn -o UUID --mountpoint "$disk")" = "$(cat /etc/hive-home-uuid)"
+test "$(findmnt -rn -o FSTYPE --mountpoint "$disk")" = ext4
+findmnt -rn -o OPTIONS --mountpoint "$disk" | grep -qw rw
+test ! -L "$home"
+test -d "$home"
+test "$(stat -c %u:%g:%a "$home")" = 1000:1000:700
+test -c /dev/tpmrm0
+test "$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-* | tr -d ' ')" = 1
+test -s "$state/keyring.cred"
+test -x /usr/bin/chatgpt
+test -f "$state/hive-desktop.service.next"
+test -f "$state/hive-unlock.service.next"
+test ! -e /var/lib/systemd/linger/coder
+if ! test -d "$vault"; then
+    test "$(id -u controller):$(id -g controller)" = 1100:1100
+    test "$(stat -c %u:%g:%a /home/controller)" = 1100:1100:700
+    test ! -L /home/controller
+    install -d -m 0700 "$vault"
+fi
+test "$(stat -c %u:%g:%a "$vault")" = 0:0:700
+if ! test -e "$vault/original"; then
+    test ! -L "$vault/original"
+    tmp=$(mktemp -d "$vault/base.XXXXXXXX")
+    for f in passwd shadow group gshadow subuid subgid; do
+        cp -a -- "/etc/$f" "$tmp/$f"
+    done
+    cp -a /etc/systemd/system/hive-desktop.service /etc/systemd/system/hive-unlock.service "$tmp/"
+    test -s "$tmp/shadow"
+    grep -qx 'controller:x:1100:1100::/home/controller:/bin/bash' "$tmp/passwd"
+    mv -T "$tmp" "$vault/original"
+    sync -f "$vault"
+fi
+# Never pass the controller login key to coder. The new login has its own
+# encrypted password, sealed to this guest and the same Secure Boot PCR.
+sealed=$state/coder-keyring.cred
+if ! test -e "$sealed"; then
+    test ! -L "$sealed"
+    test ! -e "$vault/enrolled"
+    for f in .local .local/share .local/state .local/state/hive .local/share/keyrings; do
+        test ! -L "$home/$f"
+    done
+    for f in .local/share/keyrings .local/state/hive/test.sha256 .local/state/hive/test.sha256.new; do
+        test ! -e "$home/$f"
+        test ! -L "$home/$f"
+    done
+    tmp=$(mktemp -d "$vault/key.XXXXXXXX")
+    head -c 36 /dev/urandom | base64 -w0 |
+        systemd-creds encrypt --name=hive-keyring --with-key=host+tpm2 \
+            --tpm2-device=/dev/tpmrm0 --tpm2-pcrs=7 - "$tmp/coder.cred"
+    chmod 0600 "$tmp/coder.cred"
+    mv -T "$tmp/coder.cred" "$sealed"
+    rmdir "$tmp"
+    sync -f "$state"
+fi
+test ! -L "$sealed"
+test "$(stat -c %u:%g:%a "$sealed")" = 0:0:600
+systemd-creds decrypt --name=hive-keyring "$sealed" - | grep -Eq '^[A-Za-z0-9+/]{48}$'
+touch "$vault/enrolled"
+if getent passwd controller >/dev/null; then
+    test "$(id -u controller):$(id -g controller)" = 1100:1100
+    if grep -qx 'User=controller' /etc/systemd/system/hive-desktop.service; then
+        systemctl disable --now hive-desktop.service
+        systemctl stop hive-unlock.service
+    fi
+    loginctl disable-linger controller
+    systemctl stop user@1100.service
+    if pgrep -u 1100 >/dev/null; then exit 1; fi
+fi
+/usr/bin/python3 -I -B /usr/local/libexec/hive-profile-import
+sync -f "$vault"
+# Replace only the exact old rule. Backup and restore use the original bytes.
+rule=/etc/udev/rules.d/90-hive-fido.rules
+usb=/etc/udev/rules.d/90-hive-forwarded-usb.rules
+old='SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="1050", ATTRS{idProduct}=="0402", GROUP="controller", MODE="0660"'
+test ! -L "$rule"
+test ! -L "$usb"
+tmp=$(mktemp -d "$vault/usb.XXXXXXXX")
+cat > "$tmp/90-hive-forwarded-usb.rules" <<'USB_RULES'
+# This VM has client USB redirection only. Exclude root hubs and the PCI host.
+# Match the selected USB device and nodes provided by its kernel drivers.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", KERNEL=="[0-9]*-[1-9]*", GROUP:="coder", MODE:="0660"
+ACTION!="remove", SUBSYSTEMS=="usb", KERNELS=="[0-9]*-[1-9]*", ENV{DEVNAME}=="?*", GROUP:="coder", MODE:="0660"
+USB_RULES
+next="$tmp/90-hive-forwarded-usb.rules"
+udevadm verify "$next"
+if test -e "$rule"; then
+    cmp -s "$rule" <(printf '%s\n' "$old")
+    if ! test -e "$vault/original/fido.rules"; then
+        cp -a -- "$rule" "$vault/original/fido.rules"
+    fi
+    cmp -s "$rule" "$vault/original/fido.rules"
+fi
+cmp -s "$vault/original/fido.rules" <(printf '%s\n' "$old")
+if ! test -e "$usb"; then
+    install -m 0644 "$next" "$usb"
+fi
+cmp -s "$usb" "$next"
+if test -e "$rule"; then mv -T "$rule" "$tmp/previous"; fi
+udevadm control --reload
+# The agent retains its mount namespace, AppArmor policy and empty capability
+# set. The home gate precedes the user manager even on subsequent cold boots.
+for unit in hive-desktop.service hive-unlock.service; do
+    install -m 0644 "$state/$unit.next" "/etc/systemd/system/$unit"
+done
+systemctl daemon-reload
+systemctl reenable hive-primary.service hive-desktop.service
+systemctl start --no-block hive-primary.service hive-desktop.service

@@ -1,0 +1,33 @@
+[Unit]
+Description=Private XFCE desktop on the verified Coder home
+Requires=hive-unlock.service
+After=hive-unlock.service
+
+Requires=hive-home.service
+After=hive-home.service
+ConditionPathIsMountPoint=/home/coder
+
+[Service]
+User=coder
+Group=coder
+# Only this service and its children need the TPM resource manager for pairing.
+SupplementaryGroups=tss
+InaccessiblePaths=-/dev/tpm0
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/coder/.local/bin
+Environment=HOME=/home/coder USER=coder SHELL=/bin/zsh
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+InaccessiblePaths=/home/controller /home/preview /srv/hive-target
+Environment=HIVE_DESKTOP_USER=coder
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+WorkingDirectory=/home/coder
+AppArmorProfile=hive-codex-v2
+ExecStart=/usr/local/libexec/hive-desktop
+Restart=on-failure
+RestartSec=8
+UMask=0077
+
+[Install]
+WantedBy=cloud-init.target

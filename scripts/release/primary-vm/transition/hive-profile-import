@@ -1,0 +1,105 @@
+#!/usr/bin/python3 -I
+"""Import only ordinary, reviewed user files. Keep every original in place."""
+from pathlib import Path
+import hashlib, json, os, re, stat, tempfile, zipfile
+
+src=Path('/home/controller')
+dst=Path('/srv/hive-target/home')
+vault=Path('/var/lib/hive/controller-v1')
+stamp=vault/'profile-import.json'
+uid=1000
+old_uid=1100
+def check(ok):
+    if not ok:raise RuntimeError('Unexpected profile state')
+def directory(p,owner):
+    st=p.lstat()
+    check(stat.S_ISDIR(st.st_mode) and st.st_uid==owner and st.st_gid==owner)
+def opened(p,owner):
+    st=p.lstat()
+    check(stat.S_ISREG(st.st_mode) and st.st_uid==owner and st.st_nlink==1 and st.st_size<=64*1024**2)
+    fd=os.open(p,os.O_NOFOLLOW|os.O_RDONLY)
+    f=os.fdopen(fd,'rb')
+    check(os.path.samestat(st,os.fstat(fd)))
+    return f
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+def inputs(folder,rel):
+    directory(folder,old_uid)
+    for p in sorted(folder.iterdir()):
+        q=rel/p.name
+        st=p.lstat()
+        if stat.S_ISDIR(st.st_mode):
+            check(rel.parts[0]=='.config' and len(rel.parts)<7)
+            yield from inputs(p,q)
+            continue
+        with opened(p,old_uid) as f:
+            if rel.parts[0]=='Downloads':
+                if p.suffix.lower()=='.zip':
+                    with zipfile.ZipFile(f) as z:
+                        check(all(x.is_dir() or Path(x.filename).suffix.lower() in ('.pdf','.jpg','.png','.fbx','.json') for x in z.infolist()))
+                else:
+                    check(p.suffix.lower()=='.glb' and f.read(4)==b'glTF')
+                f.seek(0)
+                data=f.read()
+            else:
+                check(p.suffix in ('.scm','.xml','.yaml','.desktop') and st.st_size<1024**2)
+                data=f.read()
+                check(not re.search(rb'(?i)password[=:]|authorization[=:]|secret[=:]|access_token|private.key|bearer ',data))
+                if p.suffix=='.desktop':
+                    check(all(line.split()[0] in (b'Exec=exo-open',b'Exec=xfce4-appfinder') for line in data.splitlines() if line.startswith(b'Exec=')))
+                data=data.replace(b'/home/controller',b'/home/coder')
+        yield q,data
+def main():
+    directory(vault,0)
+    directory(dst,uid)
+    if stamp.exists():
+        with opened(stamp,0) as f:
+            check(json.load(f)['binding']==(vault.parent/'guest-home-v1').read_text().strip())
+        return
+    directory(src,old_uid)
+    directory(src/'.config',old_uid)
+    # The source has no local threads. If a chat appeared since inspection,
+    # leave both homes intact for an explicit reconciliation.
+    for name in ('sessions','archived_sessions'):
+        path=src/'.codex'/name
+        if path.exists():check(not any(path.iterdir()))
+    found=[]
+    for rel in ('Downloads','.config/xfce4','.config/Thunar'):
+        found.extend(inputs(src/rel,Path(rel)))
+    check(sum(q.parts[0]=='Downloads' for q,data in found)==7)
+    for q,data in found:
+        d=dst
+        for part in q.parent.parts:
+            d/=part
+            if os.path.lexists(d):directory(d,uid)
+        target=dst/q
+        if os.path.lexists(target):
+            with opened(target,uid) as f:check(f.read()==data)
+    report={'binding':(vault.parent/'guest-home-v1').read_text().strip(),'files':{}}
+    for q,data in found:
+        d=dst
+        for part in q.parent.parts:
+            d/=part
+            if not os.path.lexists(d):
+                d.mkdir(mode=0o700)
+                os.chown(d,uid,uid,follow_symlinks=False)
+            directory(d,uid)
+        target=dst/q
+        if not os.path.lexists(target):
+            with tempfile.NamedTemporaryFile(dir=d) as f:
+                f.write(data)
+                f.flush()
+                os.fchmod(f.fileno(),0o600)
+                os.fchown(f.fileno(),uid,uid)
+                os.fsync(f.fileno())
+                os.link(f.name,target,follow_symlinks=False)
+        with opened(target,uid) as f:check(f.read()==data)
+        report['files'][str(q)]=sha(data)
+    os.sync()
+    with tempfile.NamedTemporaryFile(dir=vault,mode='w') as f:
+        json.dump(report,f)
+        f.flush()
+        os.fsync(f.fileno())
+        os.link(f.name,stamp,follow_symlinks=False)
+    print('Hive desktop files imported and checked:',len(found))
+if __name__=='__main__':main()

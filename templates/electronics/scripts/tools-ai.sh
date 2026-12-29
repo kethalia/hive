@@ -270,7 +270,16 @@ JSON
     return 0
   fi
 
-  plugin_list="$(codex plugin list --json 2>/dev/null || true)"
+  if [ -f /etc/hive-owner ] && [ -f /etc/hive-home-uuid ]; then
+    # Only this marketplace owns the pinned GitHub plugin. A remote catalog
+    # outage must not hold the VM's shared maintenance lock or delay login.
+    if ! plugin_list="$(timeout -k 5s 30s codex plugin list --marketplace "$marketplace_name" --json 2>/dev/null)"; then
+      printf '%s\n' '[warn] GitHub plugin inventory unavailable. Keeping the current install.'
+      return 0
+    fi
+  else
+    plugin_list="$(codex plugin list --json 2>/dev/null || true)"
+  fi
   if printf '%s' "$plugin_list" | jq -e --arg id "github@$marketplace_name" \
     '.installed[]? | select(.pluginId == $id and .installed == true)' >/dev/null 2>&1; then
     plugin_installed=true

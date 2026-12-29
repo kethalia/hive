@@ -1,4 +1,9 @@
-# Resize a registered KubeVirt primary to 8 vCPUs and 16 GiB
+# Registered KubeVirt primary releases
+
+See the [single-user desktop release](desktop.md) for the registered guest,
+its migration and rollback, Chrome setup and USB forwarding.
+
+## Resize to 8 vCPUs and 16 GiB
 
 Use this patch with the private `ai-dev-k8s` release `kvm-fresh-3`. The public
 pod template lacks the registered guest and its imports. Publishing that
@@ -9,7 +14,7 @@ scheduler still reserves two CPUs. The existing `primary_vm.memory_gib`
 registration field sets the guest memory request. Check that the selected
 node can accommodate 16 GiB plus virtualization overhead before rollout.
 
-## Prepare an inactive version
+### Prepare an inactive version
 
 Run from the Hive repository root in an authorized release session. Use a
 fresh private directory outside the checkout. Stop on any checksum mismatch.

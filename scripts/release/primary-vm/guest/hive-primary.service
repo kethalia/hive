@@ -1,0 +1,32 @@
+[Unit]
+Description=Primary Coder agent on the verified guest home
+After=network-online.target hive-home.service hive-unlock.service
+Requires=hive-home.service
+ConditionPathIsMountPoint=/home/coder
+ConditionPathExists=/dev/tpmrm0
+ConditionPathExists=/var/lib/hive/guest-home-v1
+
+[Service]
+User=coder
+Group=coder
+WorkingDirectory=/home/coder
+Environment=HOME=/home/coder USER=coder SHELL=/bin/zsh HIVE_IMAGE_VARIANT=desktop
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+Environment=PATH=/home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LoadCredential=init:/run/hiveagent/primary-init
+LoadCredential=token:/run/hiveagent/primary-token
+ExecStart=/bin/sh /usr/local/libexec/hive-start-agent
+AppArmorProfile=hive-codex-v2
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+InaccessiblePaths=/home/controller /home/preview /srv/hive-target
+UMask=0077
+Restart=on-failure
+RestartSec=10
+
+[Install]
+# cloud-final starts after multi-user. The agent's home gate follows
+# cloud-final, so pulling this unit into multi-user would create a cycle.
+WantedBy=cloud-init.target

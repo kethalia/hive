@@ -1,0 +1,19 @@
+[Unit]
+Description=Private XFCE desktop for the primary controller
+Requires=hive-unlock.service
+After=hive-unlock.service
+
+[Service]
+User=controller
+Group=controller
+Environment=HIVE_DESKTOP_USER=controller
+Environment=XDG_RUNTIME_DIR=/run/user/1100
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1100/bus
+WorkingDirectory=/home/controller
+ExecStart=/usr/local/libexec/hive-desktop
+Restart=on-failure
+RestartSec=8
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

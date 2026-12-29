@@ -1,0 +1,29 @@
+[Unit]
+Description=Unlock the guest login collection with its sealed credential
+Requires=user@1000.service
+After=user@1000.service
+RequiresMountsFor=/home/coder
+
+Requires=hive-home.service
+After=hive-home.service
+ConditionPathIsMountPoint=/home/coder
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=coder
+Group=coder
+Environment=HOME=/home/coder USER=coder SHELL=/bin/zsh
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+InaccessiblePaths=/home/controller /home/preview /srv/hive-target
+Environment=HIVE_DESKTOP_USER=coder
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+LoadCredentialEncrypted=hive-keyring:/var/lib/hive/coder-keyring.cred
+ExecStart=/usr/local/libexec/hive-unlock
+KillMode=control-group
+UMask=0077
+TimeoutStartSec=45
+StandardOutput=journal+console

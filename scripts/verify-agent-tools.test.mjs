@@ -60,3 +60,10 @@ test("registered guest Codex defaults survive restart and preserve owner setting
   });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
+
+test("registered desktop release preserves both homes and scopes device access", () => {
+  const result = spawnSync("python3", ["-B", "scripts/release/primary-vm/test_desktop.py"], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+});

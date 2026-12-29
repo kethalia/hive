@@ -177,7 +177,8 @@ cannot accept the defaults is preserved with a warning for manual correction.
 ## Publish
 
 For a registered KubeVirt primary, follow the
-[private VM resize procedure](../scripts/release/primary-vm/README.md).
+[private VM resize procedure](../scripts/release/primary-vm/README.md) or the
+[registered desktop release](../scripts/release/primary-vm/desktop.md).
 Skip the public `ai-dev-k8s` push below for that deployment.
 
 Authenticate the Coder CLI, then push the applicable pod templates from the repository root:
