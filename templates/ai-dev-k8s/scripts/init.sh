@@ -44,7 +44,10 @@ fi
 configure_codex_mcp() {
   mkdir -p "$HOME/.codex"
   python3 - <<'PYCODEX'
+import base64
+import json
 import os
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -99,6 +102,43 @@ updated = base
 if "cloudflare-api" not in mcp_servers:
     updated = (updated + "\n\n" if updated else "") + '''[mcp_servers.cloudflare-api]
 url = "https://mcp.cloudflare.com/mcp"'''
+# Only the primary template supplies this asset. Keep custom and disabled
+# servers intact, including a previous manual registration on a desktop.
+source = "${github_clone_script_b64}"
+if source and os.environ.get("HIVE_WORKSPACE_PROFILE") == "software":
+    binary = Path.home() / ".local/bin/hive-github-clone"
+    args = ["-I", "-B", str(binary)]
+    server = mcp_servers.get("hive_github_clone")
+    if server is None or (isinstance(server, dict) and server.get("args") == args):
+        try:
+            if binary.resolve() != binary:
+                raise ValueError("linked install path")
+            binary.parent.mkdir(parents=True, exist_ok=True)
+            data = base64.b64decode(source, validate=True)
+            if binary.exists():
+                if not binary.is_file() or binary.read_bytes() != data:
+                    raise ValueError("existing file differs")
+            else:
+                # A concurrent installer or user file always wins.
+                with tempfile.NamedTemporaryFile(dir=binary.parent) as tmp:
+                    tmp.write(data)
+                    tmp.flush()
+                    os.fchmod(tmp.fileno(), 0o700)
+                    os.link(tmp.name, binary)
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f"WARNING: skipping GitHub clone tool: {error}")
+        else:
+            if server is None:
+                updated += f'''
+
+[mcp_servers.hive_github_clone]
+command = "/usr/bin/python3"
+args = {json.dumps(args)}
+cwd = {json.dumps(str(Path.home()))}
+env_vars = ["CODER_AGENT_URL", "CODER_AGENT_TOKEN", "CODER_AGENT_TOKEN_FILE", "DBUS_SESSION_BUS_ADDRESS"]
+enabled_tools = ["clone_github_repository"]
+default_tools_approval_mode = "prompt"
+tool_timeout_sec = 330'''
 if block:
     updated = (updated + "\n\n" if updated else "") + block
 updated = updated + "\n" if updated else ""

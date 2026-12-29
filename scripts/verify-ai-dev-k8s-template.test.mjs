@@ -1359,14 +1359,23 @@ function createCodexMcpFixture(templateRoot = TEMPLATE_ROOT, existing) {
     writeFileSync(config, existing);
     chmodSync(config, 0o444);
   }
-  writeFileSync(script, `set -euo pipefail\n${functionMatch[0]}\nconfigure_codex_mcp\n`);
+  const asset = join(templateRoot, "assets/github-clone.py");
+  const source = existsSync(asset) ? readFileSync(asset).toString("base64") : "";
+  const configure = functionMatch[0].replace("$" + "{github_clone_script_b64}", source);
+  writeFileSync(script, `set -euo pipefail\n${configure}\nconfigure_codex_mcp\n`);
 
   return {
     config,
+    binary: join(home, ".local/bin/hive-github-clone"),
     run(browserEnabled = false) {
       const result = spawnSync("bash", [script], {
         encoding: "utf8",
-        env: { ...process.env, HIVE_BROWSER_TOOLS_ENABLED: String(browserEnabled), HOME: home },
+        env: {
+          ...process.env,
+          HIVE_WORKSPACE_PROFILE: source ? "software" : "specialist",
+          HIVE_BROWSER_TOOLS_ENABLED: String(browserEnabled),
+          HOME: home,
+        },
         timeout: 5_000,
       });
       assert.equal(result.status, 0, result.error?.message ?? result.stderr);
@@ -1401,6 +1410,19 @@ function verifyFreshCodexMcpConfig() {
       url: "https://mcp.cloudflare.com/mcp",
     });
     assert.equal(Boolean(settings.mcp_servers.hive_playwright), browserEnabled);
+    assert.equal(Boolean(settings.mcp_servers.hive_github_clone), template === "ai-dev-k8s");
+    assert.equal(existsSync(fixture.binary), template === "ai-dev-k8s");
+    if (template === "ai-dev-k8s") {
+      const clone = settings.mcp_servers.hive_github_clone;
+      assert.deepEqual(clone.args, ["-I", "-B", fixture.binary]);
+      assert.deepEqual(clone.enabled_tools, ["clone_github_repository"]);
+      assert.equal(clone.default_tools_approval_mode, "prompt");
+      assert.equal(statSync(fixture.binary).mode & 0o777, 0o700);
+      assert.equal(
+        readFileSync(fixture.binary, "utf8"),
+        readTemplateFile("assets/github-clone.py"),
+      );
+    }
     assert.equal(statSync(fixture.config).mode & 0o777, 0o600);
 
     const firstStart = readFileSync(fixture.config, "utf8");
@@ -1408,6 +1430,28 @@ function verifyFreshCodexMcpConfig() {
     assert.equal(readFileSync(fixture.config, "utf8"), firstStart);
   }
 }
+
+test("the primary clone tool keeps custom registrations, disabled tools and occupied paths", () => {
+  for (const enabled of [false, true]) {
+    const fixture = createCodexMcpFixture(
+      TEMPLATE_ROOT,
+      `[mcp_servers.hive_github_clone]\ncommand = "custom"\nenabled = ${enabled}\n`,
+    );
+    fixture.run();
+    assert.deepEqual(fixture.read().mcp_servers.hive_github_clone, { command: "custom", enabled });
+    assert.equal(existsSync(fixture.binary), false);
+  }
+  for (const linked of [true, false]) {
+    const fixture = createCodexMcpFixture();
+    mkdirSync(dirname(fixture.binary), { recursive: true });
+    const target = linked ? join(dirname(fixture.binary), "custom") : fixture.binary;
+    writeFileSync(target, "keep custom tool");
+    if (linked) symlinkSync(target, fixture.binary);
+    fixture.run();
+    assert.equal(fixture.read().mcp_servers.hive_github_clone, undefined);
+    assert.equal(readFileSync(target, "utf8"), "keep custom tool");
+  }
+});
 
 function verifyCodexMcpMigration() {
   const userConfig = `# Keep the user's preferences and servers.
@@ -1434,6 +1478,8 @@ args = ["--user-owned"]
     fixture.run();
     const migrated = fixture.read();
     assert.deepEqual(migrated.mcp_servers["cloudflare-api"], expectedCloudflare);
+    assert.equal(migrated.mcp_servers.hive_github_clone.default_tools_approval_mode, "prompt");
+    delete migrated.mcp_servers.hive_github_clone;
     delete migrated.mcp_servers["cloudflare-api"];
     delete before.mcp_servers["cloudflare-api"];
     assert.deepEqual(migrated, before);

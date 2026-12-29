@@ -139,6 +139,7 @@ resource "coder_agent" "main" {
     owner_name                     = data.coder_workspace_owner.me.name
     owner_email                    = data.coder_workspace_owner.me.email
     enable_browser                 = local.profile.capabilities.browser
+    github_clone_script_b64        = local.profile.id == "software" ? filebase64("${path.module}/assets/github-clone.py") : ""
     task_start_skill               = trimspace(file("${path.module}/assets/hive-task-start/SKILL.md"))
     claude_md_content = join("\n\n", [
       trimspace(file("${path.module}/CLAUDE.md")),
