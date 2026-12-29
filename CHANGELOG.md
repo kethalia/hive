@@ -1,5 +1,11 @@
 # hive-orchestrator
 
+## 2.34.6
+
+### Patch Changes
+
+- bc5c739: Add an approval-based GitHub clone tool to Codex in primary software workspaces. Agents can create a checkout under `~/projects` without broadening sandbox permissions.
+
 ## 2.34.5
 
 ### Patch Changes
