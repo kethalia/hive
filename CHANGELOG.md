@@ -1,5 +1,20 @@
 # hive-orchestrator
 
+## 2.34.5
+
+### Patch Changes
+
+- 4c2cd7d: Keep the graphical desktop switch visible in Coder workspace updates and validate the desktop image before startup.
+- ffde106: Allow larger homes on the Coder node. New homes and Docker disks use one copy with no backups. Existing disk sizes and storage classes stay in place during template updates.
+- 783a612: Add an optional XFCE desktop to the software workspace. The default stays headless. Hive opens the owner-only KasmVNC app when the running workspace provides it.
+- 04e4437: Set up the scoped Codex workspace profile on the registered Hive VM and recreate its private temporary directory on startup. Preserve existing permission settings and leave pod workspaces unchanged.
+- 6be3111: Add a release patch and verification steps for sizing a registered KubeVirt primary at 8 vCPUs and 16 GiB. The public pod templates keep their existing resource settings.
+- c0081a5: Record the registered desktop VM release with a shared coder login, separate keyring, desktop TPM access, USB forwarding and recovery steps. Bound the GitHub plugin check on registered guests and include the opt-in Chrome and terminal setup for ai-dev-02.
+- 1732c7f: Use the shared v2 Codex sandbox policy across all five workspace templates. Install and validate the policy on a node before promoting templates.
+- 77e48ac: Add selected Blender and Unreal Engine skills to the shared Codex and Claude library in all five workspace templates. Keep the game skills at reviewed revisions during daily refreshes.
+- e4f9b79: Release the updated Kubernetes workspace image digests with the bundled Coder templates.
+- 98d59d0: Let Hive remove completed worktrees when Linux hides the open files of standard detached SSH and GPG agents. Other unreadable processes owned by the workspace user still block cleanup, and Hive reports their process IDs.
+
 ## 2.34.4
 
 ### Patch Changes
