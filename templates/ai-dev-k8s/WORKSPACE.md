@@ -15,6 +15,18 @@ or worktree so questions and manual corrections remain part of the live TUI conv
 - Hand browser automation and visual inspection to the Browser Testing workspace.
 - Use the Hive workspace controls to stop this environment when the change is complete.
 
+## Clone a GitHub repository in Codex
+
+Ask Codex to clone `OWNER/REPO` and approve `clone_github_repository`. Open the
+returned checkout as your project. The tool uses the workspace’s GitHub login
+or Coder’s GitHub integration. For a separate desktop without those credentials,
+run `hive-github-clone --login` in its terminal and finish GitHub sign-in. This
+requires an unlocked desktop keyring and only configures the clone tool.
+
+For Coder management or Git operations, use an authenticated workspace terminal.
+A separate desktop may have different access from SSH. Check with `coder list`
+and `gh api user --jq .login` before signing in again.
+
 ## Lifecycle contract
 
 - Reuse a healthy workspace when its project and isolation boundary already match.

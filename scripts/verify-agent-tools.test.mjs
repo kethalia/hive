@@ -31,6 +31,7 @@ test("fresh workspace tools install once and shared skills update across reposit
       "unittest",
       "scripts/agents/test_shared_skills.py",
       "scripts/agents/test_agent_defaults.py",
+      "scripts/agents/test_github_clone.py",
       "scripts/agents/test_shared_plugins.py",
       "scripts/agents/test_rea_artifacts.py",
     ],

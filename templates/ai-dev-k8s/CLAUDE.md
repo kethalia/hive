@@ -7,6 +7,13 @@ This is the persistent primary workspace. Keep repository implementation and coo
 the TUI, ask questions when a decision changes behavior, and preserve the clones and worktrees here
 as the source of truth for active objectives.
 
+For a requested GitHub clone in Codex, call `clone_github_repository` on
+`hive_github_clone` with `repository` set to `OWNER/REPO`. It asks for approval,
+returns the path under `~/projects` and leaves existing checkouts untouched.
+Open the returned directory as the project. Choosing the whole home can
+prevent the sandbox from trusting the Bubblewrap helper in `~/.local/bin`.
+Use approved network commands for Git operations in an existing checkout.
+
 Before launching a specialist workspace, run `coder templates list` and `coder list`, then reuse an
 existing healthy workspace when its project and isolation boundary match. Create a new workspace only
 when desktop tooling, credentials, dependencies, or resources need isolation. Starting, stopping, and

@@ -79,6 +79,32 @@ Verify login and data before considering the original release. Reverting the
 template alone cannot restore a retired user. Keep the coder home intact.
 If any check fails, stop and inspect the retained backups.
 
+## Add the Codex clone tool to a future VM revision
+
+Use an isolated, verified copy of `vm-desktop-057b20e2` outside the repository.
+Set `guest` to that directory. From the Hive repository, export the five files
+changed by the commit that introduced the tool as a patch. Review the patch
+before applying it to the private copy.
+
+```sh
+set -eu
+umask 077
+patch_dir=$(mktemp -d)
+clone_commit=$(git log -1 --diff-filter=A --format=%H -- templates/ai-dev-k8s/assets/github-clone.py)
+test -n "$clone_commit"
+git diff "$clone_commit^" "$clone_commit" -- templates/ai-dev-k8s/main.tf \
+  templates/ai-dev-k8s/scripts/init.sh templates/ai-dev-k8s/assets/github-clone.py \
+  templates/ai-dev-k8s/CLAUDE.md templates/ai-dev-k8s/WORKSPACE.md > "$patch_dir/clone.patch"
+git -C "$guest" apply --check -p3 "$patch_dir/clone.patch"
+```
+
+After review, use `git -C "$guest" apply -p3 "$patch_dir/clone.patch"`. Keep
+the private registration, VM resources, guest units and account migration
+unchanged. Check later fixes to these files before building a new revision.
+Verify that Codex lists only `clone_github_repository` for `hive_github_clone`
+and prompts for approval. Existing server entries take precedence. No GitHub
+login or owner-level Coder session ships with the tool.
+
 ## Existing home and interactive tools
 
 These helpers are separate from cloud-init. Run them as coder on the
@@ -91,11 +117,12 @@ existing shell profile.
 - The [scoped Codex profile](../../../docs/codex-restricted-sandbox.md)
   limits writes to the open workspace and disables sandbox networking.
   Open the intended project and approve network operations as needed.
-  SSH can use Coder external authentication. XFCE has no agent credentials.
-  For native GitHub access use `gh auth login --hostname github.com --web`
-  in the desktop terminal and verify with `gh auth status`. A native
-  workspace login takes precedence over Coder's GitHub fallback in both
-  environments. Keep agent credentials out of desktop startup files.
+  In a desktop shell, check `gh api user --jq .login` and `coder list`
+  before requesting a login. Coder SSH uses its own authentication. The
+  separate XFCE service has no agent credentials. In a new home, use
+  `hive-github-clone --login` in the desktop terminal for a clone-only
+  GitHub profile. Keep owner credentials out of startup files. Broader
+  desktop CLI access requires a separate owner decision.
 - For the approved interactive ChatGPT extension, run
   `python3 -I scripts/release/primary-vm/home/hive-update-chrome --install "$workspace_id"`
   with the independently verified workspace UUID. The helper checks the
