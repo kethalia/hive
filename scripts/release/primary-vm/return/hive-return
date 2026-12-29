@@ -1,0 +1,63 @@
+#!/bin/bash
+# Recovery variant of the original registered template. Apply only after
+# confirming the owner, volumes and version. Keep both profiles and seals.
+set -euo pipefail
+umask 077
+trap 'echo "Hive desktop rollback stopped at line $LINENO" >&2' ERR
+state=/var/lib/hive
+vault=$state/controller-v1
+test "$(stat -c %u:%g:%a "$state")" = 0:0:700
+test "$(cat "$state/guest-home-v1")" = "$(cat /etc/hive-owner)/$(cat /etc/hive-home-uuid)"
+test "$(findmnt -rn -o UUID --mountpoint /srv/hive-target)" = "$(cat /etc/hive-home-uuid)"
+test -s "$state/keyring.cred"
+systemd-creds decrypt --name=hive-keyring "$state/keyring.cred" - | grep -Eq '^[A-Za-z0-9+/]{48}$'
+systemctl disable --now hive-desktop.service
+systemctl stop hive-unlock.service
+if ! getent passwd controller >/dev/null; then
+    test "$(stat -c %u:%g:%a "$vault")" = 0:0:700
+    test -d "$vault/home"
+    grep -qx 'controller:x:1100:1100::/home/controller:/bin/bash' "$vault/original/passwd"
+    if getent passwd 1100 >/dev/null; then exit 1; fi
+    if ! getent group controller >/dev/null; then
+        if getent group 1100 >/dev/null; then exit 1; fi
+        groupadd --gid 1100 controller
+    fi
+    test "$(getent group controller | cut -d: -f3)" = 1100
+    useradd --no-create-home --uid 1100 --gid 1100 --home-dir /home/controller --shell /bin/bash --groups tss controller
+    grep -qx 'controller:165536:65536' /etc/subuid
+    grep -qx 'controller:165536:65536' /etc/subgid
+fi
+test "$(id -u controller):$(id -g controller)" = 1100:1100
+id -nG controller | grep -qw tss
+if test -d "$vault/home"; then
+    test "$(stat -c %u:%g:%a "$vault/home")" = 1100:1100:700
+    if test -e /home/controller; then
+        test "$(stat -c %u:%g:%a /home/controller)" = 0:0:0
+        rmdir /home/controller
+    fi
+    test ! -L /home/controller
+    mv -T "$vault/home" /home/controller
+fi
+test "$(stat -c %u:%g:%a /home/controller)" = 1100:1100:700
+test -s /home/controller/.local/share/keyrings/login.keyring
+if test -f "$vault/original/fido.rules"; then
+    rule=/etc/udev/rules.d/90-hive-fido.rules
+    usb=/etc/udev/rules.d/90-hive-forwarded-usb.rules
+    test ! -L "$rule"
+    test ! -L "$usb"
+    if test -e "$usb"; then
+        echo "7ba2d454a8dc92b809d7a005d11748a61a766d07d8206a1ae4be88af1b095531  $usb" | sha256sum --check --status
+        tmp=$(mktemp -d "$vault/rollback.XXXXXXXX")
+        mv -T "$usb" "$tmp/forwarded.rules"
+    fi
+    if ! test -e "$rule"; then install -m 0644 "$vault/original/fido.rules" "$rule"; fi
+    cmp -s "$rule" "$vault/original/fido.rules"
+    udevadm control --reload
+fi
+for unit in hive-desktop.service hive-unlock.service; do
+    install -m 0644 "$state/$unit.next" "/etc/systemd/system/$unit"
+done
+systemctl daemon-reload
+loginctl enable-linger controller
+systemctl reenable hive-desktop.service
+systemctl start --no-block hive-desktop.service

@@ -1,0 +1,80 @@
+#!/bin/bash
+# Finish only an already imported guest. Keep the original account records,
+# encrypted seal and entire unmodified home in the root-owned recovery area.
+set -euo pipefail
+umask 077
+trap 'echo "Hive account check stopped at line $LINENO" >&2' ERR
+state=/var/lib/hive
+vault=$state/controller-v1
+disk=/srv/hive-target
+test "$(stat -c %u:%g:%a "$state")" = 0:0:700
+test "$(stat -c %u:%g:%a "$vault")" = 0:0:700
+test "$(cat "$state/guest-home-v1")" = "$(cat /etc/hive-owner)/$(cat /etc/hive-home-uuid)"
+test "$(findmnt -rn -o UUID --mountpoint "$disk")" = "$(cat /etc/hive-home-uuid)"
+findmnt -rn -o OPTIONS --mountpoint "$disk" | grep -qw rw
+test "$(id -u coder):$(id -g coder):$(id -G coder)" = 1000:1000:1000
+test ! -L "$disk/home"
+test "$(stat -c %u:%g:%a "$disk/home")" = 1000:1000:700
+test -c /dev/tpmrm0
+test "$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-* | tr -d ' ')" = 1
+test -f "$vault/enrolled"
+test -s "$vault/profile-import.json"
+test -s "$state/coder-keyring.cred"
+test -s "$state/keyring.cred"
+test -s "$disk/home/.local/share/keyrings/login.keyring"
+test -s "$disk/home/.local/state/hive/test.sha256"
+systemd-creds decrypt --name=hive-keyring "$state/coder-keyring.cred" - | grep -Eq '^[A-Za-z0-9+/]{48}$'
+test ! -e /etc/udev/rules.d/90-hive-fido.rules
+echo '7ba2d454a8dc92b809d7a005d11748a61a766d07d8206a1ae4be88af1b095531  /etc/udev/rules.d/90-hive-forwarded-usb.rules' | sha256sum --check --status
+for unit in hive-desktop.service hive-unlock.service; do
+    grep -qx 'User=coder' "$state/$unit.next"
+    grep -qx 'User=coder' "/etc/systemd/system/$unit"
+done
+if getent passwd controller >/dev/null; then
+    test ! -e "$vault/retired"
+    test "$(getent passwd controller)" = 'controller:x:1100:1100::/home/controller:/bin/bash'
+    test "$(getent group controller)" = 'controller:x:1100:'
+    test "$(id -u controller):$(id -g controller)" = 1100:1100
+    test ! -e /var/lib/systemd/linger/controller
+    test ! -e /var/spool/cron/crontabs/controller
+    test ! -e /var/mail/controller
+    if pgrep -u 1100 >/dev/null; then exit 1; fi
+    if systemctl is-active --quiet user@1100.service; then exit 1; fi
+    for f in passwd shadow group gshadow subuid subgid; do
+        test -f "$vault/original/$f"
+        cmp -s <(grep '^controller:' "/etc/$f") <(grep '^controller:' "$vault/original/$f")
+    done
+    test -s "$vault/original/fido.rules"
+    test ! -L "$vault/home"
+    if ! test -d "$vault/home"; then
+        test ! -L /home/controller
+        test "$(stat -c %u:%g:%a /home/controller)" = 1100:1100:700
+        test "$(stat -c %d /home/controller)" = "$(stat -c %d "$vault")"
+        if mountpoint -q /home/controller; then exit 1; fi
+        test -s /home/controller/.local/share/keyrings/login.keyring
+        test ! -e /home/controller/.codex/sessions
+        test ! -e /home/controller/.codex/archived_sessions
+        mv -T /home/controller "$vault/home"
+    fi
+    if ! test -e /home/controller; then install -d -o root -g root -m 0000 /home/controller; fi
+    test "$(stat -c %u:%g:%a /home/controller)" = 0:0:0
+    test "$(stat -c %u:%g:%a "$vault/home")" = 1100:1100:700
+    sync -f "$vault"
+    # No -r and no force. The archived home remains under UID 1100.
+    userdel controller
+fi
+if getent passwd controller >/dev/null || getent passwd 1100 >/dev/null; then exit 1; fi
+test -s "$vault/home/.local/share/keyrings/login.keyring"
+test "$(stat -c %u:%g:%a /home/controller)" = 0:0:0
+test "$(stat -c %u:%g:%a "$vault/home")" = 1100:1100:700
+if ! test -e "$vault/retired"; then
+    cp "$state/guest-home-v1" "$vault/retired"
+    sync -f "$vault"
+fi
+cmp -s "$state/guest-home-v1" "$vault/retired"
+for unit in hive-desktop.service hive-unlock.service; do
+    install -m 0644 "$state/$unit.next" "/etc/systemd/system/$unit"
+done
+systemctl daemon-reload
+systemctl reenable hive-primary.service hive-desktop.service
+systemctl start --no-block hive-primary.service hive-desktop.service

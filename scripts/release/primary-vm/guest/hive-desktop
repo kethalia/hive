@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+test "$(id -un)" = "${HIVE_DESKTOP_USER:-coder}"
+export DISPLAY=:1 XAUTHORITY="$XDG_RUNTIME_DIR/hive.xauth"
+touch "$XAUTHORITY"
+xauth -f "$XAUTHORITY" add "$DISPLAY" . "$(mcookie)"
+Xvfb "$DISPLAY" -auth "$XAUTHORITY" -screen 0 1366x850x24 -nolisten tcp -noreset &
+for i in {1..100}; do if xdpyinfo >/dev/null 2>&1; then break; fi; sleep .1; done
+xdpyinfo >/dev/null
+xfce4-session > /dev/null 2>&1 &
+sleep 3
+x11vnc -display "$DISPLAY" -auth "$XAUTHORITY" -rfbport 5900 -localhost -no6 \
+    -forever -nopw -quiet -noxdamage -nosel -noremote > /dev/null 2>&1 &
+websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5900 > /dev/null 2>&1 &
+sleep 1
+/usr/bin/chatgpt > /dev/null 2>&1 &
+# The owner may close the app without stopping the private display.
+wait -n $(jobs -p | head -n 4) || exit 1
+exit 1

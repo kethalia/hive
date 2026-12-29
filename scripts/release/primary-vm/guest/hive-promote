@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+trap 'echo "Hive promotion stopped on line $LINENO" >&2' ERR
+systemctl daemon-reload
+systemctl start run-hiveagent.mount
+test "$(cat /etc/hive-home-uuid)" = "$(cat /run/hiveagent/home-uuid)"
+test "$(cat /etc/hive-owner)" = "$(cat /run/hiveagent/workspace)"
+systemctl disable --now hive-agent.service
+# This disk was previously used for the preview. Require the exact clean guest setup.
+test ! -e /var/lib/hive/attempt
+test ! -e /var/lib/hive/copy-receipt.json
+
+test ! -e /run/hiveagent/token
+test ! -e /run/hiveagent/init
+test -e /var/lib/hive/runtime-v1
+test -e /var/lib/hive/enrolled
+/usr/local/libexec/hive-single-user

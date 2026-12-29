@@ -1,0 +1,375 @@
+#!/usr/bin/python3 -I
+"""Opt-in Google Chrome Stable for interactive ChatGPT on the registered desktop."""
+
+import email.utils
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from uuid import UUID
+
+
+def require(ok):
+    if not ok:
+        raise RuntimeError("Unexpected Chrome release or local installation state")
+
+
+home = Path.home()
+stage = home / ".local/state/hive/desktop-chrome"
+
+
+def checkdir(d):
+    require(d.is_relative_to(home))
+    require(
+        d.resolve() == d
+        and d.is_dir()
+        and d.stat().st_uid == os.getuid()
+        and d.stat().st_mode & 0o022 == 0
+    )
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def get(url, path, limit):
+    require(url.startswith("https://dl.google.com/linux/") and not path.exists())
+    subprocess.run(
+        [
+            "/usr/bin/curl",
+            "--disable",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "--connect-timeout",
+            "12",
+            "--retry",
+            "2",
+            "--max-time",
+            "190",
+            "--max-filesize",
+            str(limit),
+            "--output",
+            str(path),
+            url,
+        ],
+        check=True,
+    )
+
+
+root = "https://dl.google.com/linux/chrome/deb/"
+index = root + "dists/stable/"
+pinned = "EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"
+
+
+def package(tmp):
+    get(
+        "https://dl.google.com/linux/linux_signing_key.pub", tmp / "public-key", 1000000
+    )
+    get(index + "InRelease", tmp / "InRelease", 1000000)
+    gn = [
+        "/usr/bin/gpg",
+        "--batch",
+        "--no-options",
+        "--no-autostart",
+        "--homedir",
+        str(tmp),
+        "--status-fd",
+        "1",
+    ]
+    r = subprocess.run(
+        gn + ["--import", str(tmp / "public-key")],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=10,
+    )
+    require(
+        any(
+            row.startswith("[GNUPG:] IMPORT_OK ") and row.split()[-1] == pinned
+            for row in r.stdout.decode().splitlines()
+        )
+    )
+    r = subprocess.run(
+        gn + ["--output", str(tmp / "Release"), "--decrypt", str(tmp / "InRelease")],
+        capture_output=True,
+        timeout=10,
+    )
+    require(
+        r.returncode == 0
+        and any(
+            row.startswith("[GNUPG:] VALIDSIG ") and row.split()[-1] == pinned
+            for row in r.stdout.decode().splitlines()
+        )
+    )
+    release = (tmp / "Release").read_text()
+    stamp = email.utils.parsedate_to_datetime(
+        re.search(r"^Date: (.+)$", release, re.M)[1]
+    ).timestamp()
+    require(-3600 < time.time() - stamp < 14 * 86400)
+    name = "main/binary-amd64/Packages"
+    sha, size = re.findall(
+        r"^ +([0-9a-f]{64}) +([0-9]+) +main/binary-amd64/Packages$", release, re.M
+    )[0]
+    get(index + name, tmp / "packages", 2000000)
+    require(
+        (tmp / "packages").stat().st_size == int(size)
+        and digest(tmp / "packages") == sha
+    )
+    data = [
+        dict(
+            a.split(": ", 1)
+            for a in b.splitlines()
+            if ": " in a and not a.startswith(" ")
+        )
+        for b in (tmp / "packages").read_text().split("\n\n")
+    ]
+    entries = [
+        p
+        for p in data
+        if p.get("Package") == "google-chrome-stable" and p["Architecture"] == "amd64"
+    ]
+    require(len(entries) == 1)
+    m = entries[0]
+    require(
+        re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}-[0-9]+", m["Version"])
+        and re.fullmatch("[a-f0-9]{64}", m["SHA256"])
+    )
+    require(
+        m["Filename"]
+        == "pool/main/g/google-chrome-stable/google-chrome-stable_"
+        + m["Version"]
+        + "_amd64.deb"
+    )
+    return dict(
+        version=m["Version"],
+        size=int(m["Size"]),
+        sha256=m["SHA256"],
+        url=root + m["Filename"],
+        key=pinned,
+        signed_at=stamp,
+        metadata_sha256=sha,
+    )
+
+
+def install(file, info):
+    for name in [
+        ".local",
+        ".local/bin",
+        ".local/opt",
+        ".local/share",
+        ".local/share/applications",
+    ]:
+        p = home / name
+        if not p.exists():
+            p.mkdir(mode=0o700)
+        checkdir(p)
+    root = home / ".local/opt/google-chrome"
+    if not root.exists():
+        root.mkdir(mode=0o700)
+    checkdir(root)
+    bindir = home / ".local/bin"
+    pointer = root / "current"
+    version = info["version"]
+    dest = root / version
+    links = {
+        bindir / n: pointer / "google-chrome"
+        for n in ("google-chrome", "google-chrome-stable")
+    }
+    for n, t in links.items():
+        require(not os.path.lexists(n) or n.is_symlink() and os.readlink(n) == str(t))
+    if os.path.lexists(pointer):
+        require(
+            pointer.is_symlink()
+            and re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}-[0-9]+", os.readlink(pointer))
+        )
+        require((pointer / ".hive-google-release").is_file())
+        require(
+            subprocess.run(
+                ["dpkg", "--compare-versions", version, "ge", os.readlink(pointer)]
+            ).returncode
+            == 0
+        )
+    menu = home / ".local/share/applications/google-chrome.desktop"
+    with tempfile.TemporaryDirectory(dir=root) as td:
+        d = Path(td)
+        subprocess.run(["/usr/bin/dpkg-deb", "-x", str(file), td], check=True)
+        app = d / "opt/google/chrome"
+        require((app / "google-chrome").is_file() and (app / "chrome").is_file())
+        for f in app.rglob("*"):
+            require(not f.is_symlink() and (f.is_file() or f.is_dir()))
+            if f.stat().st_mode & 0o6000:
+                require(f.name == "chrome-sandbox")
+                f.chmod(0o755)
+        (app / ".hive-google-release").write_text(info["sha256"] + "\n")
+        for f in ["chrome", "chrome_crashpad_handler"]:
+            r = subprocess.run(
+                ["/usr/bin/ldd", str(app / f)], capture_output=True, timeout=10
+            )
+            require(r.returncode == 0 and b"not found" not in r.stdout)
+        icon = next(
+            (
+                x
+                for x in (
+                    "product_logo_256.png",
+                    "product_logo_128.png",
+                    "product_logo_64.png",
+                )
+                if (app / x).is_file()
+            )
+        )
+        launcher = (d / "usr/share/applications/google-chrome.desktop").read_text()
+        require(launcher.count("Exec=/usr/bin/google-chrome-stable") == 3)
+        text = launcher.replace(
+            "Exec=/usr/bin/google-chrome-stable",
+            "Exec=" + str(bindir / "google-chrome-stable"),
+        ).replace("Icon=google-chrome\n", "Icon=" + str(pointer / icon) + "\n")
+        require("--no-sandbox" not in text and "--disable" not in text)
+        require(
+            not os.path.lexists(menu)
+            or (not menu.is_symlink() and menu.read_text() == text)
+        )
+        launch = d / "google-chrome.desktop"
+        launch.write_text(text)
+        subprocess.run(
+            ["desktop-file-validate", str(launch)], check=True, capture_output=True
+        )
+        if os.path.lexists(dest):
+            checkdir(dest)
+
+            def files(tree):
+                result = {}
+                for item in tree.rglob("*"):
+                    require(not item.is_symlink() and (item.is_dir() or item.is_file()))
+                    if item.is_file():
+                        result[item.relative_to(tree)] = digest(item)
+                return result
+
+            require(files(dest) == files(app))
+        else:
+            app.rename(dest)
+        tested = subprocess.check_output(
+            [str(dest / "google-chrome"), "--version"], timeout=10
+        ).decode()
+        require(version.split("-")[0] in tested)
+        if not pointer.is_symlink() or os.readlink(pointer) != version:
+            sy = d / "new-link"
+            sy.symlink_to(version)
+            os.replace(sy, pointer)
+        for n, t in links.items():
+            if not os.path.lexists(n):
+                os.symlink(t, n)
+            require(n.resolve() == (dest / "google-chrome"))
+        if not os.path.lexists(menu):
+            os.link(launch, menu)
+        require(menu.read_text() == text)
+    subprocess.run(
+        ["update-desktop-database", str(menu.parent)], check=True, capture_output=True
+    )
+    ver = (
+        subprocess.check_output(
+            [str(bindir / "google-chrome"), "--version"], timeout=10
+        )
+        .decode()
+        .strip()
+    )
+    require(version.split("-")[0] in ver)
+    print(ver + " installed. Reopen Chrome to use the update.")
+
+
+def main(args):
+    os.environ["PATH"] = "/usr/bin:/bin"
+    os.umask(0o077)
+    if args not in ([], ["--check"]) and not (
+        len(args) == 2 and args[0] == "--install"
+    ):
+        raise SystemExit(
+            "Usage: hive-update-chrome [--check | --install WORKSPACE_UUID]"
+        )
+    require(
+        os.uname().nodename == "ai-dev-02"
+        and os.getuid() == 1000
+        and home == Path("/home/coder")
+        and os.uname().machine == "x86_64"
+    )
+    workspace = str(UUID(Path("/etc/hive-owner").read_text().strip()))
+    require(Path("/etc/hive-home-uuid").is_file() and home.is_mount())
+    initial = args[:1] == ["--install"]
+    if initial:
+        require(args[1] == workspace)
+    checkdir(stage.parent)
+    owner = stage / "owner"
+    expected = f"ai-dev-02/{workspace}/desktop-chrome\n"
+    if initial and not os.path.lexists(stage):
+        stage.mkdir(mode=0o700)
+        with owner.open("x") as file:
+            file.write(expected)
+    checkdir(stage)
+    require(
+        not owner.is_symlink() and owner.is_file() and owner.read_text() == expected
+    )
+    with (
+        owner.open("rb") as guard,
+        tempfile.TemporaryDirectory(prefix="signed-", dir=stage) as d,
+    ):
+        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        td = Path(d)
+        link = home / ".local/opt/google-chrome/current"
+        active = None
+        if os.path.lexists(link):
+            require(
+                link.is_symlink()
+                and link.resolve().parent == link.parent
+                and link.resolve().name == os.readlink(link)
+            )
+            active = os.readlink(link)
+            require(re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}-[0-9]+", active))
+        elif not initial:
+            raise SystemExit(
+                "No managed installation. Explicit --install WORKSPACE_UUID required."
+            )
+        m = package(td)
+        print("Installed", active, "and signed Chrome Stable", m["version"])
+        if active:
+            require(
+                subprocess.run(
+                    ["dpkg", "--compare-versions", m["version"], "ge", active]
+                ).returncode
+                == 0
+            )
+        if active == m["version"]:
+            require((link / ".hive-google-release").read_text().strip() == m["sha256"])
+            if not initial:
+                print("Chrome is current.")
+                return
+        if args == ["--check"]:
+            print("Run hive-update-chrome to install the new release.")
+            return
+        require(32000000 < m["size"] < 400000000)
+        file = td / "chrome.deb"
+        get(m["url"], file, m["size"])
+        require(file.stat().st_size == m["size"] and digest(file) == m["sha256"])
+        for field, expected in [
+            ("Package", "google-chrome-stable"),
+            ("Version", m["version"]),
+            ("Architecture", "amd64"),
+        ]:
+            require(
+                subprocess.check_output(["dpkg-deb", "-f", str(file), field])
+                .decode()
+                .strip()
+                == expected
+            )
+        install(file, m)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
