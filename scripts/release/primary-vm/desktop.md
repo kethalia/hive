@@ -105,6 +105,44 @@ Verify that Codex lists only `clone_github_repository` for `hive_github_clone`
 and prompts for approval. Existing server entries take precedence. No GitHub
 login or owner-level Coder session ships with the tool.
 
+## Retry completed worktrees before login
+
+On the registered desktop, Linux can hide open files from the workspace
+owner once the user manager starts. The daily cleanup then leaves completed
+worktrees in place. `vm-worktree-f6752d96` adds a retry between verification
+of the mounted home and startup of the user manager, keyring, agent and
+desktop. The daily retry stays in place.
+
+The service runs `hive-worktree prune` as `coder` using a root-owned copy of
+the helper from `vm-clone-4cf11bfa`. Only explicitly completed worktrees
+qualify. All process, mount, Git and file checks still apply. The helper has
+an 80-second scan budget. Systemd allows 110 seconds for startup and five
+seconds to stop the service. Login waits for the attempt and can proceed
+even if cleanup fails.
+
+Build the candidate from the registered clone release in a private directory.
+The assembler verifies the input and output hashes. Keep both archives out
+of Git.
+
+```sh
+set -eu
+umask 077
+stage=$(mktemp -d)
+coder templates pull ai-dev-k8s --version vm-clone-4cf11bfa --tar > "$stage/clone.tar"
+python3 -B scripts/release/primary-vm/assemble.py vm-worktree-f6752d96 \
+  "$stage/clone.tar" "$stage/vm-worktree-f6752d96.tar"
+```
+
+Before rollout, follow the registration and maintenance checks above. Confirm
+the active base is still `vm-clone-4cf11bfa`. Verify the inactive candidate
+changes only the cloud-init file list, home unit, new service and helper copy.
+After a planned cold start, check the active version and boot order with
+`journalctl -b -o short-monotonic -u hive-home -u hive-worktree-prune -u user@1000 -u hive-primary -u hive-desktop`.
+Check each reported result against the worktree list and retained branches.
+A successful service exit can include skipped worktrees. If needed, restore
+the previous registered template and its variables at the next maintenance
+window. Rolling back the template does not recreate removed checkouts.
+
 ## Existing home and interactive tools
 
 These helpers are separate from cloud-init. Run them as coder on the

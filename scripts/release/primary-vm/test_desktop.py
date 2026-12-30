@@ -1,5 +1,6 @@
 """Public checks use only synthetic inputs. Full reproduction needs a private release."""
 
+from configparser import ConfigParser
 from pathlib import Path
 import runpy
 import shutil
@@ -24,7 +25,7 @@ class DesktopRelease(unittest.TestCase):
             assemble.verify(b"changed", assemble.ARCHIVES[assemble.DESKTOP], "release")
 
     def test_promotion(self):
-        for version in assemble.ARCHIVES:
+        for version in (assemble.STAGE, assemble.RETIRE, assemble.DESKTOP, assemble.RETURN):
             with self.subTest(version=version):
                 files = {
                     "kubevirt.tf": b'["hive-start-agent", "run-hiveagent.mount"]\npath        = can(regex',
@@ -68,6 +69,63 @@ class DesktopRelease(unittest.TestCase):
                 for name, body in files.items():
                     if body.startswith(b"#!/bin/bash"):
                         subprocess.run(["bash", "-n"], input=body, check=True)
+
+    def test_worktree_retry(self):
+        with self.assertRaisesRegex(ValueError, "vm-clone-4cf11bfa input checksum"):
+            assemble.assemble(b"another registration", assemble.PRUNE)
+        files = {
+            "kubevirt.tf": b'["hive-start-agent", "run-hiveagent.mount"]',
+            "kubevirt/hive-home.service": (ROOT / "guest/hive-home.service").read_bytes(),
+            "scripts/worktree-lifecycle.py": b"registered cleanup policy",
+            "scripts/tools-ai.sh": b"registered tools",
+            "private.tf": b"original",
+        }
+        original = files.copy()
+        assemble.overlay(files, assemble.PRUNE)
+        self.assertEqual(
+            {name for name in files if files[name] != original.get(name)},
+            {
+                "kubevirt.tf",
+                "kubevirt/hive-home.service",
+                "kubevirt/hive-worktree",
+                "kubevirt/hive-worktree-prune.service",
+            },
+        )
+        self.assertEqual(
+            files["kubevirt/hive-worktree"], original["scripts/worktree-lifecycle.py"]
+        )
+        for name in (b'"hive-worktree-prune.service"', b'"hive-worktree"'):
+            self.assertEqual(files["kubevirt.tf"].count(name), 1)
+        home = ConfigParser()
+        home.read_string(files["kubevirt/hive-home.service"].decode())
+        self.assertIn("hive-worktree-prune.service", home["Unit"]["Wants"].split())
+        self.assertEqual(home["Unit"]["Requires"], "run-hiveagent.mount")
+        unit = ConfigParser()
+        unit.read_string(files["kubevirt/hive-worktree-prune.service"].decode())
+        for key in ("Requisite", "After"):
+            self.assertEqual(unit["Unit"][key], "hive-home.service")
+        self.assertEqual(unit["Unit"]["ConditionPathIsMountPoint"], "/home/coder")
+        self.assertEqual(
+            set(unit["Unit"]["Before"].split()),
+            {
+                "user@1000.service",
+                "hive-unlock.service",
+                "hive-primary.service",
+                "hive-desktop.service",
+            },
+        )
+        service = unit["Service"]
+        self.assertEqual(service["Type"], "oneshot")
+        self.assertEqual(service["User"], "coder")
+        self.assertEqual(service["Group"], "coder")
+        self.assertEqual(service["NoNewPrivileges"], "yes")
+        self.assertEqual(service["TimeoutStartSec"], "110s")
+        self.assertEqual(
+            service["ExecStart"],
+            "/usr/bin/python3 -I -B /usr/local/libexec/hive-worktree prune",
+        )
+        with self.assertRaisesRegex(ValueError, "layout"):
+            assemble.overlay(files, assemble.PRUNE)
 
     def test_shell_marker(self):
         profile = (
