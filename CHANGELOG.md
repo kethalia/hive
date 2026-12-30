@@ -1,5 +1,11 @@
 # hive-orchestrator
 
+## 2.34.7
+
+### Patch Changes
+
+- 6025d50: Prepare a registered desktop VM release that retries cleanup of completed worktrees after home verification and before login. It keeps all existing cleanup checks and the daily retry.
+
 ## 2.34.6
 
 ### Patch Changes
