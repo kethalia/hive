@@ -1,0 +1,24 @@
+[Unit]
+Description=Retry completed Hive worktrees before the desktop session
+Requisite=hive-home.service
+After=hive-home.service
+Before=user@1000.service hive-unlock.service hive-primary.service hive-desktop.service
+ConditionPathIsMountPoint=/home/coder
+ConditionPathExists=/var/lib/hive/guest-home-v1
+
+[Service]
+Type=oneshot
+User=coder
+Group=coder
+WorkingDirectory=/home/coder
+Environment=HOME=/home/coder USER=coder PATH=/usr/bin:/bin GIT_TERMINAL_PROMPT=0
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/hive-worktree prune
+TimeoutStartSec=110s
+TimeoutStopSec=5s
+UMask=0077
+AppArmorProfile=hive-codex-v2
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateNetwork=yes
+InaccessiblePaths=/home/controller /home/preview /srv/hive-target /run/hiveagent

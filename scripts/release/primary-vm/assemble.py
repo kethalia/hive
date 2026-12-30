@@ -10,11 +10,14 @@ import tarfile
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parents[2] / "templates/ai-dev-k8s/scripts/tools-ai.sh"
 BASE = "b11bd86889e150664b49692efc63e89b278fff8b20353ffd5836d549e7940a6e"
+CLONE = "4cf11bfad4adc3ecf45ae4c102927568c6cd510875803ccc4e058cbfad6c3f12"
+PRUNE = "vm-worktree-f6752d96"
 STAGE = "vm-coder-stage-03e9fc0a"
 RETIRE = "vm-coder-de561612"
 DESKTOP = "vm-desktop-057b20e2"
 RETURN = "vm-desktop-return-10910cfd"
 ARCHIVES = {
+    PRUNE: "f6752d96cd11042dd5f5298ae8bf6d77bc3be26db228efeda78671f48b2275d9",
     STAGE: "03e9fc0adb2e5ed68870a9ff1b1e1ee7b54bd9dd71f3d29e1dd665f39cc8eda6",
     RETIRE: "de561612d3adbbb01ff3eee53057f6af64e2479117241f133f1c2e89e2cbaddf",
     DESKTOP: "057b20e2fa9f31991b4daeab629c826d9d43ef038ac6d0ef21c39365e6ad519d",
@@ -37,6 +40,25 @@ def overlay(files, version):
     """Apply the release delta only to the registered cloud-init file set."""
     if version not in ARCHIVES:
         raise ValueError("Unknown desktop release")
+    anchor = b'"hive-start-agent", "run-hiveagent.mount"'
+    if version == PRUNE:
+        # Keep the registered clone release intact, including its exact cleanup policy.
+        unit = "hive-worktree-prune.service"
+        files["kubevirt/" + unit] = (HERE / "guest" / unit).read_bytes()
+        files["kubevirt/hive-worktree"] = files["scripts/worktree-lifecycle.py"]
+        home = "kubevirt/hive-home.service"
+        files[home] = replace_once(
+            files[home],
+            b"Wants=network-online.target\n",
+            b"Wants=network-online.target hive-worktree-prune.service\n",
+        )
+        files["kubevirt.tf"] = replace_once(
+            files["kubevirt.tf"],
+            anchor,
+            b'"hive-worktree-prune.service", "hive-worktree", ' + anchor,
+        )
+        return
+
     files["scripts/tools-ai.sh"] = TOOLS.read_bytes()
     # Do not replace active desktop units until cloud-final stops the old session.
     units = ["hive-desktop.service", "hive-desktop"]
@@ -68,7 +90,6 @@ def overlay(files, version):
             files["kubevirt/" + name] = (HERE / origin / name).read_bytes()
 
     extra = "".join(f'"{name}", ' for name in units).encode()
-    anchor = b'"hive-start-agent", "run-hiveagent.mount"'
     tf = replace_once(files["kubevirt.tf"], anchor, extra + anchor)
     files["kubevirt.tf"] = replace_once(
         tf,
@@ -79,7 +100,10 @@ def overlay(files, version):
 
 
 def assemble(source, version):
-    verify(source, BASE, "Private vm-sandbox-04e4437a input")
+    if version == PRUNE:
+        verify(source, CLONE, "Private vm-clone-4cf11bfa input")
+    else:
+        verify(source, BASE, "Private vm-sandbox-04e4437a input")
     files = {}
     modes = {}
     # Do not extract private input or include other files from the operator's directory.
@@ -113,7 +137,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", choices=ARCHIVES)
     parser.add_argument(
-        "source", type=Path, help="Original Coder archive for vm-sandbox-04e4437a"
+        "source", type=Path, help="Private Coder archive for the selected release base"
     )
     parser.add_argument(
         "output", type=Path, help="New private tar outside the repository"
