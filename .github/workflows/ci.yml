@@ -102,7 +102,12 @@ jobs:
     uses: kethalia/workflows/.github/workflows/ci-quality.yml@68541637fe122469b409dc6425ce5b573d478862
     with:
       node-version-spec: '22.23.4'
-      changeset-check: true
+      # The release bot has already consumed the changesets to bump versions.
+      changeset-check: >-
+        ${{ !(github.head_ref == 'changeset-release/main' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              github.event.pull_request.user.login == 'github-actions[bot]' &&
+              github.event.pull_request.title == 'chore(release): version packages') }}
       audit-level: critical
     secrets: inherit
 

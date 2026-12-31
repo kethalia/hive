@@ -37,3 +37,14 @@ jobs:
           {"image": "hive-auth", "dockerfile": "services/auth/Dockerfile", "build-args": "NODE_IMAGE=docker.io/library/node:22.23.4-alpine"},
           {"image": "hive-migrate", "dockerfile": "services/migrate/Dockerfile", "build-args": "NODE_IMAGE=docker.io/library/node:22.23.4-alpine"}
         ]
+
+  release-preflight:
+    needs: build
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.head_ref == 'changeset-release/main' ||
+       startsWith(github.event.pull_request.title, 'Version Packages'))
+    permissions:
+      packages: read
+    uses: ./.github/workflows/release-preflight.yml
